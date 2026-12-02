@@ -79,6 +79,7 @@ function showWelcomeTip(msg) {
 }
 
 function checkArchive() {
+  el.loadingMask.hidden = false;
   api('/archive', { method: 'GET' })
     .then(result => {
       if (result.ok && result.exists && result.archive) {
@@ -93,6 +94,9 @@ function checkArchive() {
       console.error(err);
       document.getElementById('google-signin-box').hidden = false;
       showWelcomeTip('Failed to load archive: ' + err.message);
+    })
+    .finally(() => {
+      el.loadingMask.hidden = true;
     });
 }
 
