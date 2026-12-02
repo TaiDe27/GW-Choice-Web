@@ -229,3 +229,70 @@ body {
   text-align: center;
   color: #c0392b;
 }
+
+/* Desktop / large-screen enhancements */
+@media (min-width: 768px) {
+  body {
+    background: #efece7;
+  }
+
+  #welcome-screen {
+    padding: 64px 24px;
+  }
+
+  .brand-mark {
+    font-size: 60px;
+  }
+
+  .brand-title {
+    font-size: 38px;
+  }
+
+  .brand-sub {
+    font-size: 15px;
+    max-width: 480px;
+  }
+
+  #life-screen {
+    display: flex;
+    justify-content: center;
+    padding: 40px 24px;
+    min-height: 100vh;
+    align-items: flex-start;
+  }
+
+  .life {
+    max-width: 720px;
+    width: 100%;
+    margin: 0;
+    padding: 36px 40px 40px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
+  }
+
+  .universe {
+    font-size: 21px;
+  }
+
+  .title {
+    font-size: 19px;
+  }
+
+  .story-box {
+    font-size: 16px;
+    padding: 20px 22px;
+  }
+
+  .choices {
+    flex-direction: row;
+  }
+
+  .choice-btn {
+    flex: 1;
+  }
+
+  .mask {
+    border-radius: 20px;
+  }
+}
