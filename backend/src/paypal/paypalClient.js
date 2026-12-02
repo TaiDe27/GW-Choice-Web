@@ -42,7 +42,9 @@ function request(method, path, { auth, body, accessToken } = {}) {
           if (res.statusCode >= 200 && res.statusCode < 300) {
             resolve(parsed);
           } else {
-            reject(new Error('PayPal API error (' + res.statusCode + '): ' + (parsed.message || raw)));
+            const error = new Error('PayPal API error (' + res.statusCode + '): ' + (parsed.message || raw));
+            error.statusCode = res.statusCode;
+            reject(error);
           }
         });
       }
@@ -103,7 +105,7 @@ function getAccessTokenForm() {
   });
 }
 
-async function createOrder({ amount, currency, description }) {
+async function createOrder({ amount, currency, description, customId }) {
   const accessToken = await getAccessTokenForm();
   return request('POST', '/v2/checkout/orders', {
     accessToken,
@@ -112,6 +114,7 @@ async function createOrder({ amount, currency, description }) {
       purchase_units: [
         {
           description,
+          custom_id: customId,
           amount: { currency_code: currency, value: amount }
         }
       ]

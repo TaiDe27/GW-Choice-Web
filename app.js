@@ -191,6 +191,7 @@ function requestNextNode(key) {
   api('/next', { method: 'POST', body: JSON.stringify({ nodeIndex: state.lifeState.nodeIndex, choiceKey: key }) })
     .then(result => {
       if (result.code === 'PAYMENT_REQUIRED') {
+        state.owned = false;
         finish();
         openPaywall(key);
         return;
@@ -328,6 +329,9 @@ function renderPaypalButtons() {
                 throw new Error(result.message || 'Payment was not completed');
               }
               unlockAndContinue();
+            }).catch(err => {
+              console.error(err);
+              showStoreTip('We could not confirm your payment. If you were charged, tap Restore Purchase. Please do not pay again.');
             }),
           onError: err => {
             console.error(err);
