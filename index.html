@@ -74,17 +74,6 @@
         </div>
       </div>
 
-      <div class="store" id="store-section">
-        <div class="store-header">
-          <span class="store-title">Fate Token</span>
-          <span class="store-badge" id="store-badge" hidden>Unlocked</span>
-        </div>
-        <p class="store-desc">A one-time unlock that may alter your fate at a pivotal moment. $199.00 USD, one-time purchase.</p>
-        <div id="paypal-button-container"></div>
-        <button id="restore-btn" class="restore-btn">Restore Purchase</button>
-        <p class="store-tip" id="store-tip" hidden></p>
-      </div>
-
       <div class="choices">
         <div class="choice-btn" id="choice-a" data-key="A">
           <div class="choice-top">
@@ -102,6 +91,18 @@
           </div>
           <p class="choice-desc" id="choice-b-desc"></p>
         </div>
+      </div>
+    </div>
+
+    <div class="paywall" id="paywall" hidden>
+      <div class="paywall-card" role="dialog" aria-modal="true" aria-labelledby="paywall-title">
+        <button class="paywall-close" id="paywall-close" aria-label="Close">×</button>
+        <h3 id="paywall-title">Your story continues</h3>
+        <p class="store-desc">You've made 10 choices. Unlock the rest of this life with a one-time purchase of the Fate Token for $199.00 USD. Non-refundable.</p>
+        <div id="paypal-button-container"></div>
+        <button id="restore-btn" class="restore-btn">Restore Purchase</button>
+        <p class="store-tip" id="store-tip" hidden></p>
+        <div class="legal-links"><a href="terms.html" target="_blank">Terms</a></div>
       </div>
     </div>
 

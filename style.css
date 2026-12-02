@@ -272,32 +272,42 @@ body {
   color: #c0392b;
 }
 
-.store {
+.paywall {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  padding: 16px;
+  background: rgba(20, 18, 40, 0.6);
+  overflow-y: auto;
+}
+
+.paywall:not([hidden]) {
+  display: flex;
+}
+
+.paywall-card {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  padding: 24px;
   background: #fff;
   border-radius: 16px;
-  padding: 16px;
-  margin-bottom: 20px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
-.store-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
+.paywall-card h3 {
+  margin: 0 24px 8px 0;
 }
 
-.store-title {
-  font-weight: 700;
-  font-size: 14px;
-}
-
-.store-badge {
-  font-size: 11px;
-  background: #e8f6ec;
-  color: #1a7f3c;
-  padding: 2px 8px;
-  border-radius: 10px;
+.paywall-close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  border: none;
+  background: none;
+  font-size: 22px;
+  color: #888;
+  cursor: pointer;
 }
 
 .store-desc {

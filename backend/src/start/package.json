@@ -1,6 +1,0 @@
-{
-  "name": "start",
-  "version": "1.0.0",
-  "description": "生成人生起点节点的 Lambda 函数",
-  "main": "index.js"
-}

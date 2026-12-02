@@ -1,11 +1,12 @@
 // app.js
-const FULL_HISTORY_LIMIT = 40;
+const PAYWALL_NODE_INDEX = 11; // 前 10 次选择免费，需与后端一致
 
 const state = {
   idToken: null,
   lifeState: null,
   loading: false,
-  pendingKey: ''
+  pendingKey: '',
+  owned: false
 };
 
 const el = {
@@ -31,7 +32,8 @@ const el = {
   choiceADesc: document.getElementById('choice-a-desc'),
   choiceBTitle: document.getElementById('choice-b-title'),
   choiceBDesc: document.getElementById('choice-b-desc'),
-  storeBadge: document.getElementById('store-badge'),
+  paywall: document.getElementById('paywall'),
+  paywallClose: document.getElementById('paywall-close'),
   paypalButtonContainer: document.getElementById('paypal-button-container'),
   restoreBtn: document.getElementById('restore-btn'),
   storeTip: document.getElementById('store-tip')
@@ -83,7 +85,6 @@ function checkArchive() {
         state.lifeState = result.archive;
         showLifeScreen();
         renderState(state.lifeState);
-        initStore();
         return;
       }
       el.continueBtn.hidden = false;
@@ -100,12 +101,6 @@ function showLifeScreen() {
   el.lifeScreen.hidden = false;
 }
 
-function saveArchive() {
-  api('/archive', { method: 'POST', body: JSON.stringify({ archive: state.lifeState }) }).catch(err =>
-    console.error('Failed to save archive', err)
-  );
-}
-
 el.continueBtn.addEventListener('click', () => {
   if (state.loading) return;
   state.loading = true;
@@ -118,27 +113,9 @@ el.continueBtn.addEventListener('click', () => {
         throw new Error(result.message || 'Birth failed, please try again');
       }
 
-      state.lifeState = {
-        universeId: result.universeId,
-        nodeIndex: result.node.nodeIndex,
-        node: result.node,
-        hiddenState: result.hiddenState || {},
-        history: [
-          {
-            nodeIndex: result.node.nodeIndex,
-            title: result.node.title,
-            story: result.node.story,
-            choiceMade: null
-          }
-        ],
-        memorySummary: '',
-        usingSummary: false
-      };
-
-      saveArchive();
+      state.lifeState = result.life;
       showLifeScreen();
       renderState(state.lifeState);
-      initStore();
     })
     .catch(err => {
       console.error(err);
@@ -193,107 +170,119 @@ function setChoicesDisabled(disabled) {
 }
 
 function requestNextNode(key) {
-  const life = state.lifeState;
-  const node = life.node;
-  const idx = key === 'A' ? 0 : 1;
-  const chosen = node.choices[idx];
-
-  const lastEntry = life.history[life.history.length - 1];
-  if (lastEntry && lastEntry.nodeIndex === node.nodeIndex) {
-    lastEntry.choiceMade = `${key} · ${chosen.title}`;
-  }
-
-  const fromFullHistoryBoundary = node.nodeIndex === FULL_HISTORY_LIMIT && !life.usingSummary;
-
-  const payload = {
-    fromNodeIndex: node.nodeIndex,
-    choiceKey: key,
-    choiceTitle: chosen.title,
-    choiceDesc: chosen.desc,
-    hiddenState: life.hiddenState || {},
-    usingSummary: life.usingSummary,
-    shouldSummarize: fromFullHistoryBoundary
-  };
-
-  if (life.usingSummary) {
-    payload.memorySummary = life.memorySummary;
-    payload.lastNode = { title: node.title, story: node.story };
-  } else {
-    payload.history = life.history;
-  }
-
   state.loading = true;
   state.pendingKey = key;
   el.loadingMask.hidden = false;
   el.lifeTip.hidden = true;
   setChoicesDisabled(true);
 
-  api('/next', { method: 'POST', body: JSON.stringify(payload) })
+  const finish = () => {
+    el.loadingMask.hidden = true;
+    setChoicesDisabled(false);
+  };
+
+  // 只传当前节点号和选项，剧情历史由服务器保存
+  api('/next', { method: 'POST', body: JSON.stringify({ nodeIndex: state.lifeState.nodeIndex, choiceKey: key }) })
     .then(result => {
+      if (result.code === 'PAYMENT_REQUIRED') {
+        finish();
+        openPaywall(key);
+        return;
+      }
+      if (result.code === 'STALE') {
+        finish();
+        state.lifeState = result.life;
+        renderState(state.lifeState);
+        showLifeTip(result.message);
+        return;
+      }
       if (!result.ok) {
         throw new Error(result.message || 'Failed to generate the next node, please try again');
       }
 
-      const newNode = result.node;
-
-      if (fromFullHistoryBoundary && result.memorySummary) {
-        life.usingSummary = true;
-        life.memorySummary = result.memorySummary;
-        life.history = [];
-      } else if (life.usingSummary && result.memorySummary) {
-        life.memorySummary = result.memorySummary;
-      }
-
-      if (!life.usingSummary) {
-        life.history.push({
-          nodeIndex: newNode.nodeIndex,
-          title: newNode.title,
-          story: newNode.story,
-          choiceMade: null
-        });
-      }
-
-      life.node = newNode;
-      life.nodeIndex = newNode.nodeIndex;
-      life.hiddenState = result.hiddenState || life.hiddenState;
-
-      saveArchive();
-      el.loadingMask.hidden = true;
-      setChoicesDisabled(false);
-      renderState(life);
+      state.lifeState = result.life;
+      finish();
+      renderState(state.lifeState);
     })
     .catch(err => {
       console.error(err);
-      el.loadingMask.hidden = true;
-      setChoicesDisabled(false);
-      el.lifeTip.textContent = err.message || 'Connection error, please try again';
-      el.lifeTip.hidden = false;
+      finish();
+      showLifeTip(err.message || 'Connection error, please try again');
     })
     .finally(() => {
       state.loading = false;
     });
 }
 
-el.choiceA.addEventListener('click', () => {
-  if (state.loading) return;
-  requestNextNode('A');
-});
-el.choiceB.addEventListener('click', () => {
-  if (state.loading) return;
-  requestNextNode('B');
-});
+function showLifeTip(msg) {
+  el.lifeTip.textContent = msg;
+  el.lifeTip.hidden = !msg;
+}
 
-// ---- Fate Token store (one-time PayPal purchase + restore) ----
+function choose(key) {
+  if (state.loading) return;
+  if (state.lifeState.node.nodeIndex < PAYWALL_NODE_INDEX || state.owned) {
+    requestNextNode(key);
+    return;
+  }
+
+  state.loading = true;
+  showLifeTip('');
+  fetchOwned()
+    .then(owned => {
+      state.loading = false;
+      if (owned) {
+        requestNextNode(key);
+      } else {
+        openPaywall(key);
+      }
+    })
+    .catch(err => {
+      state.loading = false;
+      console.error(err);
+      showLifeTip(err.message);
+    });
+}
+
+el.choiceA.addEventListener('click', () => choose('A'));
+el.choiceB.addEventListener('click', () => choose('B'));
+
+// ---- Fate Token paywall (one-time PayPal purchase + restore) ----
 
 function showStoreTip(msg) {
   el.storeTip.textContent = msg;
   el.storeTip.hidden = !msg;
 }
 
-function setOwned(owned) {
-  el.storeBadge.hidden = !owned;
-  el.paypalButtonContainer.hidden = owned;
+function fetchOwned() {
+  return api('/entitlements', { method: 'GET' }).then(result => {
+    if (!result.ok) {
+      // 接口失败（多半是 Google 登录凭证过期）不能当作“未购买”
+      throw new Error('Could not check purchase status. Please refresh the page and sign in again.');
+    }
+    state.owned = result.owned;
+    return result.owned;
+  });
 }
+
+function openPaywall(key) {
+  state.pendingKey = key;
+  showStoreTip('');
+  el.paywall.hidden = false;
+  renderPaypalButtons();
+}
+
+// 付款或恢复成功后，继续用户刚才点的选项
+function unlockAndContinue() {
+  state.owned = true;
+  if (el.paywall.hidden) return; // 用户已关闭弹窗，不替他做选择
+  el.paywall.hidden = true;
+  requestNextNode(state.pendingKey);
+}
+
+el.paywallClose.addEventListener('click', () => {
+  el.paywall.hidden = true;
+});
 
 function loadPaypalSdk() {
   return new Promise((resolve, reject) => {
@@ -314,10 +303,11 @@ function loadPaypalSdk() {
 }
 
 function renderPaypalButtons() {
+  el.paypalButtonContainer.innerHTML = '';
   loadPaypalSdk()
     .then(paypal => {
       el.paypalButtonContainer.innerHTML = '';
-      paypal
+      return paypal
         .Buttons({
           createOrder: () =>
             api('/paypal/create-order', { method: 'POST' }).then(result => {
@@ -331,8 +321,7 @@ function renderPaypalButtons() {
               if (!result.ok) {
                 throw new Error(result.message || 'Payment was not completed');
               }
-              setOwned(true);
-              showStoreTip('');
+              unlockAndContinue();
             }),
           onError: err => {
             console.error(err);
@@ -343,37 +332,24 @@ function renderPaypalButtons() {
     })
     .catch(err => {
       console.error(err);
-      // PayPal 尚未配置或加载失败时，隐藏购买入口而不是报错打断用户
-      el.paypalButtonContainer.hidden = true;
+      showStoreTip('Payments are not available yet. Please check back later.');
     });
-}
-
-function checkEntitlement(showMessageOnRestore) {
-  return api('/entitlements', { method: 'GET' })
-    .then(result => {
-      if (result.ok) {
-        setOwned(result.owned);
-        if (showMessageOnRestore) {
-          showStoreTip(result.owned ? 'Your purchase has been restored.' : 'No previous purchase found for this account.');
-        }
-      }
-    })
-    .catch(err => {
-      console.error(err);
-      if (showMessageOnRestore) {
-        showStoreTip('Could not check purchase status, please try again.');
-      }
-    });
-}
-
-function initStore() {
-  checkEntitlement(false);
-  renderPaypalButtons();
 }
 
 el.restoreBtn.addEventListener('click', () => {
   showStoreTip('');
-  checkEntitlement(true);
+  fetchOwned()
+    .then(owned => {
+      if (owned) {
+        unlockAndContinue();
+      } else {
+        showStoreTip('No previous purchase found for this account.');
+      }
+    })
+    .catch(err => {
+      console.error(err);
+      showStoreTip(err.message);
+    });
 });
 
 renderGoogleButton();

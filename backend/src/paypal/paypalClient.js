@@ -119,6 +119,11 @@ async function createOrder({ amount, currency, description }) {
   });
 }
 
+async function getOrder(orderId) {
+  const accessToken = await getAccessTokenForm();
+  return request('GET', '/v2/checkout/orders/' + encodeURIComponent(orderId), { accessToken });
+}
+
 async function captureOrder(orderId) {
   const accessToken = await getAccessTokenForm();
   return request('POST', '/v2/checkout/orders/' + encodeURIComponent(orderId) + '/capture', {
@@ -127,4 +132,4 @@ async function captureOrder(orderId) {
   });
 }
 
-module.exports = { createOrder, captureOrder };
+module.exports = { createOrder, getOrder, captureOrder };

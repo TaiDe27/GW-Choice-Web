@@ -1,4 +1,4 @@
-// backend/src/next/engine.js
+// backend/src/life/engine.js
 // 内容生成服务的底层调用封装（HTTP 请求 + JSON 解析），不依赖第三方包
 const https = require('https');
 

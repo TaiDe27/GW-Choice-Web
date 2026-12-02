@@ -14,9 +14,7 @@
 
 backend/             AWS SAM 后端
   template.yaml       SAM 模板（Lambda + API Gateway + DynamoDB）
-  src/start/          生成人生第 1 个节点
-  src/next/           根据选择生成下一个节点
-  src/archive/        按 Google 账号读写存档（GET/POST/DELETE）
+  src/life/           start.js 开局 / next.js 下一节点 / archive.js 读取进度（人生状态只由服务器保存）
 ```
 
 ## 一、准备账号与密钥（这些只能你自己完成）
@@ -83,4 +81,4 @@ window.APP_CONFIG = {
 ## 后续维护提示
 
 - `OpenRouterApiKey`、`GoogleClientId` 等敏感参数只存在于 SAM 部署参数 / Lambda 环境变量里，不会出现在前端代码或 Git 历史中。
-- 如果要调整生成规则，修改 `backend/src/start/engine.js` 和 `backend/src/next/engine.js` 里的 `SYSTEM_PROMPT`（两处需保持一致），改完重新 `sam build && sam deploy`。
+- 如果要调整生成规则，修改 `backend/src/life/engine.js` 里的 `SYSTEM_PROMPT`，改完重新 `sam build && sam deploy`。

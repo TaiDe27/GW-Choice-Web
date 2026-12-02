@@ -1,8 +1,7 @@
 {
-  "name": "archive",
+  "name": "life",
   "version": "1.0.0",
-  "description": "按 Google 账号读写人生存档的 Lambda 函数",
-  "main": "index.js",
+  "description": "人生开局 / 下一节点 / 读取进度三个 Lambda 的共用代码",
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.600.0",
     "@aws-sdk/lib-dynamodb": "^3.600.0",

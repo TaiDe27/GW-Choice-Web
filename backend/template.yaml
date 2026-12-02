@@ -34,7 +34,7 @@ Parameters:
 
 Globals:
   Function:
-    Runtime: nodejs20.x
+    Runtime: nodejs24.x
     Timeout: 29 # HTTP API 网关对后端集成的超时上限是 30 秒，这里留出 1 秒余量
     MemorySize: 256
     Environment:
@@ -43,6 +43,18 @@ Globals:
 
 Resources:
   LifeArchiveTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+
+  # 人生状态（节点号、剧情历史、隐藏状态），只由服务器写入
+  LifeStateTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
@@ -85,12 +97,20 @@ Resources:
   StartLifeFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/start/
-      Handler: index.handler
+      CodeUri: src/life/
+      Handler: start.handler
       Environment:
         Variables:
           OPENROUTER_API_KEY: !Ref OpenRouterApiKey
           OPENROUTER_MODEL: !Ref OpenRouterModel
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          STATE_TABLE_NAME: !Ref LifeStateTable
+          ARCHIVE_TABLE_NAME: !Ref LifeArchiveTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LifeStateTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref LifeArchiveTable
       Events:
         Api:
           Type: HttpApi
@@ -102,12 +122,23 @@ Resources:
   NextNodeFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/next/
-      Handler: index.handler
+      CodeUri: src/life/
+      Handler: next.handler
       Environment:
         Variables:
           OPENROUTER_API_KEY: !Ref OpenRouterApiKey
           OPENROUTER_MODEL: !Ref OpenRouterModel
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          STATE_TABLE_NAME: !Ref LifeStateTable
+          ARCHIVE_TABLE_NAME: !Ref LifeArchiveTable
+          ENTITLEMENT_TABLE_NAME: !Ref EntitlementTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LifeStateTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref LifeArchiveTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref EntitlementTable
       Events:
         Api:
           Type: HttpApi
@@ -119,14 +150,17 @@ Resources:
   ArchiveFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/archive/
-      Handler: index.handler
+      CodeUri: src/life/
+      Handler: archive.handler
       Environment:
         Variables:
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
-          TABLE_NAME: !Ref LifeArchiveTable
+          STATE_TABLE_NAME: !Ref LifeStateTable
+          ARCHIVE_TABLE_NAME: !Ref LifeArchiveTable
       Policies:
-        - DynamoDBCrudPolicy:
+        - DynamoDBReadPolicy:
+            TableName: !Ref LifeStateTable
+        - DynamoDBReadPolicy:
             TableName: !Ref LifeArchiveTable
       Events:
         Get:
@@ -135,18 +169,6 @@ Resources:
             ApiId: !Ref ChoiceHttpApi
             Path: /archive
             Method: GET
-        Post:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref ChoiceHttpApi
-            Path: /archive
-            Method: POST
-        Reset:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref ChoiceHttpApi
-            Path: /archive
-            Method: DELETE
 
   PaypalFunction:
     Type: AWS::Serverless::Function

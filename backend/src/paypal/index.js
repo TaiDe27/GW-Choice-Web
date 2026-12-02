@@ -3,7 +3,7 @@
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient, GetCommand, PutCommand } = require('@aws-sdk/lib-dynamodb');
 const { OAuth2Client } = require('google-auth-library');
-const { createOrder, captureOrder } = require('./paypalClient');
+const { createOrder, getOrder, captureOrder } = require('./paypalClient');
 
 const TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
@@ -19,6 +19,10 @@ const PRODUCT = {
 const ddbClient = new DynamoDBClient({});
 const ddb = DynamoDBDocumentClient.from(ddbClient);
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
+
+function isProductAmount(amount) {
+  return !!amount && amount.currency_code === PRODUCT.currency && amount.value === PRODUCT.amount;
+}
 
 async function verifyUser(apiEvent) {
   const headers = apiEvent.headers || {};
@@ -70,9 +74,17 @@ exports.handler = async apiEvent => {
       if (!orderId) {
         return respond(400, { ok: false, message: 'Missing orderId' });
       }
+      // 扣款前先核对订单金额，避免低价订单换取解锁（也避免扣了钱却不解锁）
+      const order = await getOrder(orderId);
+      const units = order.purchase_units || [];
+      if (units.length !== 1 || !isProductAmount(units[0].amount)) {
+        return respond(400, { ok: false, message: 'Order does not match this product' });
+      }
+
       const capture = await captureOrder(orderId);
-      const captureStatus = capture.status;
-      if (captureStatus !== 'COMPLETED') {
+      const unit = (capture.purchase_units || [])[0];
+      const payment = unit && unit.payments && (unit.payments.captures || [])[0];
+      if (capture.status !== 'COMPLETED' || !payment || payment.status !== 'COMPLETED' || !isProductAmount(payment.amount)) {
         return respond(402, { ok: false, message: 'Payment was not completed' });
       }
 

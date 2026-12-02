@@ -1,6 +1,0 @@
-{
-  "name": "next",
-  "version": "1.0.0",
-  "description": "根据用户选择生成下一个人生节点的 Lambda 函数",
-  "main": "index.js"
-}
