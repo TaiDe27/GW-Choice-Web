@@ -1,0 +1,86 @@
+# GW: Choice — 网页版
+
+这是「GW: Choice」人生选择叙事的网页版，前端用 GitHub Pages 托管，后端用 AWS Lambda（SAM 部署），用户身份用 Google 账号登录。
+
+## 目录结构
+
+```
+/                    前端静态站点（GitHub Pages 根目录）
+  index.html
+  style.css
+  app.js
+  config.js          需要你手动填入真实的 API 地址与 Google Client ID
+  CNAME              GitHub Pages 自定义域名配置文件
+
+backend/             AWS SAM 后端
+  template.yaml       SAM 模板（Lambda + API Gateway + DynamoDB）
+  src/start/          生成人生第 1 个节点
+  src/next/           根据选择生成下一个节点
+  src/archive/        按 Google 账号读写存档（GET/POST/DELETE）
+```
+
+## 一、准备账号与密钥（这些只能你自己完成）
+
+1. **GitHub**：在账号 `Taide27` 下新建一个**公开**仓库 `GW-Choice-Web`，把本目录内容推送上去。
+2. **OpenRouter**：注册 OpenRouter 账号，申请一个 API Key，并确认 `hy4-flash` 对应的模型标识（部署时会用到）。
+3. **Google OAuth**：去 [Google Cloud Console](https://console.cloud.google.com/apis/credentials) 创建一个 OAuth 2.0 客户端 ID：
+   - 应用类型选"Web 应用"；
+   - "已获授权的 JavaScript 来源"填 `https://gw.starseateam.com`；
+   - 创建后拿到 **Client ID**（形如 `xxxx.apps.googleusercontent.com`）。
+4. **AWS**：确保本地已安装并登录 [AWS CLI](https://docs.aws.amazon.com/cli/) 和 [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)。
+
+## 二、部署后端（AWS Lambda）
+
+```bash
+cd backend
+sam build
+sam deploy --guided
+```
+
+`sam deploy --guided` 过程中会询问几个参数，按提示填入：
+- `OpenRouterApiKey`：你的 OpenRouter API Key（不会写进代码仓库，只存在 Lambda 环境变量里）
+- `OpenRouterModel`：OpenRouter 上 hy4-flash 的模型标识
+- `GoogleClientId`：上一步拿到的 Google OAuth Client ID
+- `AllowedOrigin`：保持默认 `https://gw.starseateam.com` 即可
+
+部署完成后，终端会打印一个 `ApiUrl` 输出值（形如 `https://abc123.execute-api.us-east-1.amazonaws.com`），记下它。
+
+## 三、配置前端
+
+打开仓库根目录的 `config.js`，把里面的两个占位值替换成真实值：
+
+```js
+window.APP_CONFIG = {
+  API_BASE_URL: '刚才部署后拿到的 ApiUrl',
+  GOOGLE_CLIENT_ID: '刚才在 Google Cloud 拿到的 Client ID'
+};
+```
+
+提交并推送这个改动。
+
+## 四、开启 GitHub Pages + 绑定自定义域名
+
+1. 仓库 Settings → Pages → Source 选 `Deploy from a branch`，分支选 `main`，目录选 `/ (root)`；
+2. Custom domain 填 `gw.starseateam.com`（会自动读取仓库里的 `CNAME` 文件），保存；
+3. 勾选 "Enforce HTTPS"（证书签发可能需要等几分钟到几十分钟）。
+
+## 五、在 Dynadot 配置 DNS
+
+登录 Dynadot，进入 `starseateam.com` 的 DNS 设置，新增一条记录：
+
+| 类型  | 主机记录 | 值                  |
+|-------|---------|---------------------|
+| CNAME | gw      | `taide27.github.io` |
+
+等 DNS 生效（通常几分钟到几小时），访问 `https://gw.starseateam.com` 即可看到网页。
+
+## 六、验证
+
+1. 打开网页，点击 Google 登录按钮完成授权；
+2. 首次进入会显示"继续"按钮，点击后生成人生第 1 个节点；
+3. 选择 A/B 后应正常生成下一个节点，刷新页面重新登录同一 Google 账号应能读取到存档续上进度。
+
+## 后续维护提示
+
+- `OpenRouterApiKey`、`GoogleClientId` 等敏感参数只存在于 SAM 部署参数 / Lambda 环境变量里，不会出现在前端代码或 Git 历史中。
+- 如果要调整生成规则，修改 `backend/src/start/engine.js` 和 `backend/src/next/engine.js` 里的 `SYSTEM_PROMPT`（两处需保持一致），改完重新 `sam build && sam deploy`。

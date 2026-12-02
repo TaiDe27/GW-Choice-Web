@@ -1,0 +1,126 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  GW: Choice 网页版后端 —— 节点生成 API + 用户存档 API。
+
+Parameters:
+  OpenRouterApiKey:
+    Type: String
+    NoEcho: true
+    Description: OpenRouter 的 API Key（部署时通过参数传入，不写进代码仓库）
+  OpenRouterModel:
+    Type: String
+    Description: OpenRouter 上使用的模型标识（部署时传入）
+  GoogleClientId:
+    Type: String
+    Description: Google OAuth 客户端 ID，用于校验前端登录传来的 ID Token
+  AllowedOrigin:
+    Type: String
+    Default: https://gw.starseateam.com
+    Description: 允许跨域调用的前端站点域名
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Timeout: 29 # HTTP API 网关对后端集成的超时上限是 30 秒，这里留出 1 秒余量
+    MemorySize: 256
+    Environment:
+      Variables:
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+
+Resources:
+  LifeArchiveTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+
+  ChoiceHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - content-type
+          - authorization
+
+  StartLifeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/start/
+      Handler: index.handler
+      Environment:
+        Variables:
+          OPENROUTER_API_KEY: !Ref OpenRouterApiKey
+          OPENROUTER_MODEL: !Ref OpenRouterModel
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /start
+            Method: POST
+
+  NextNodeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/next/
+      Handler: index.handler
+      Environment:
+        Variables:
+          OPENROUTER_API_KEY: !Ref OpenRouterApiKey
+          OPENROUTER_MODEL: !Ref OpenRouterModel
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /next
+            Method: POST
+
+  ArchiveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/archive/
+      Handler: index.handler
+      Environment:
+        Variables:
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          TABLE_NAME: !Ref LifeArchiveTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LifeArchiveTable
+      Events:
+        Get:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /archive
+            Method: GET
+        Post:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /archive
+            Method: POST
+        Reset:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /archive
+            Method: DELETE
+
+Outputs:
+  ApiUrl:
+    Description: 前端需要调用的 API 根地址
+    Value: !Sub https://${ChoiceHttpApi}.execute-api.${AWS::Region}.amazonaws.com

@@ -1,0 +1,4 @@
+backend/.aws-sam/
+backend/samconfig.toml
+node_modules/
+.DS_Store

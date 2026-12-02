@@ -1,0 +1,11 @@
+{
+  "name": "archive",
+  "version": "1.0.0",
+  "description": "按 Google 账号读写人生存档的 Lambda 函数",
+  "main": "index.js",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/lib-dynamodb": "^3.600.0",
+    "google-auth-library": "^9.11.0"
+  }
+}

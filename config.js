@@ -1,0 +1,6 @@
+/* 部署前需要填入真实的 API 地址和 Google OAuth 客户端 ID。
+   这两项是公开信息（会暴露在前端代码里是正常的，真正的密钥都只放在 Lambda 环境变量里，不会出现在这个文件）。 */
+window.APP_CONFIG = {
+  API_BASE_URL: 'https://rlxhfrduag.execute-api.ap-southeast-2.amazonaws.com',
+  GOOGLE_CLIENT_ID: '916572517697-6avvtcl5p439o2vui3nqu1mog8hpb46k.apps.googleusercontent.com'
+};

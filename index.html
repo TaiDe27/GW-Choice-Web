@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GW: Choice</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <!-- 欢迎页 -->
+  <section id="welcome-screen" class="screen">
+    <div class="brand">
+      <span class="brand-mark">∞</span>
+      <h1 class="brand-title">GW: Choice</h1>
+      <p class="brand-sub">无数平行宇宙中，有一个你，即将睁开双眼。</p>
+    </div>
+
+    <div id="google-signin-box" class="signin-box"></div>
+
+    <p id="welcome-tip" class="tip" hidden></p>
+
+    <button id="continue-btn" class="continue-btn" hidden>继续</button>
+  </section>
+
+  <!-- 人生页 -->
+  <section id="life-screen" class="screen" hidden>
+    <div class="life">
+      <div class="header">
+        <p class="universe"><span id="universe-id"></span> · 人生第 <span id="node-index"></span> 节点</p>
+        <h2 class="title" id="node-title"></h2>
+      </div>
+
+      <div class="meta">
+        <div class="meta-row">
+          <span class="meta-label">年龄：</span>
+          <span class="meta-value" id="meta-age"></span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">时间：</span>
+          <span class="meta-value" id="meta-time"></span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">地点：</span>
+          <span class="meta-value" id="meta-location"></span>
+        </div>
+      </div>
+
+      <div class="story-box">
+        <p id="node-story"></p>
+      </div>
+
+      <div class="resources">
+        <table id="resources-table">
+          <thead>
+            <tr><th>资产</th><th>状态</th></tr>
+          </thead>
+          <tbody id="resources-body"></tbody>
+        </table>
+      </div>
+
+      <div class="footer">
+        <span>累计生命历程：<span id="cumulative-years"></span>年 ｜ 人生节点：<span id="footer-node-index"></span> ｜ 剩余可能性：∞</span>
+      </div>
+
+      <div class="choices">
+        <div class="choice-btn" id="choice-a" data-key="A">
+          <div class="choice-top">
+            <span class="choice-badge">A</span>
+            <span class="choice-key" id="choice-a-title"></span>
+            <span class="choice-arrow">›</span>
+          </div>
+          <p class="choice-desc" id="choice-a-desc"></p>
+        </div>
+        <div class="choice-btn" id="choice-b" data-key="B">
+          <div class="choice-top">
+            <span class="choice-badge">B</span>
+            <span class="choice-key" id="choice-b-title"></span>
+            <span class="choice-arrow">›</span>
+          </div>
+          <p class="choice-desc" id="choice-b-desc"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="mask" id="loading-mask" hidden>
+      <p>命运正在生成…</p>
+    </div>
+
+    <p class="tip" id="life-tip" hidden></p>
+  </section>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
