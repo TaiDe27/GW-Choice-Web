@@ -64,6 +64,39 @@ body {
   max-width: 480px;
 }
 
+.legal-links {
+  margin-top: 28px;
+  font-size: 12px;
+}
+
+.legal-links a {
+  color: rgba(255, 255, 255, 0.65);
+  text-decoration: none;
+}
+
+.legal-links a:hover {
+  text-decoration: underline;
+}
+
+.legal-links span {
+  color: rgba(255, 255, 255, 0.35);
+  margin: 0 6px;
+}
+
+#life-screen .legal-links {
+  text-align: center;
+  margin-top: 6px;
+}
+
+#life-screen .legal-links a {
+  color: #999;
+}
+
+#life-screen .legal-links span {
+  color: #ccc;
+  margin: 0 6px;
+}
+
 /* 人生页 */
 .life {
   max-width: 600px;
@@ -227,6 +260,62 @@ body {
 
 #life-screen .tip {
   text-align: center;
+  color: #c0392b;
+}
+
+.store {
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.store-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.store-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.store-badge {
+  font-size: 11px;
+  background: #e8f6ec;
+  color: #1a7f3c;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+.store-desc {
+  font-size: 13px;
+  color: #666;
+  margin: 0 0 12px;
+}
+
+.restore-btn {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  background: none;
+  border: 1px solid #e4e2de;
+  border-radius: 10px;
+  color: #555;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.restore-btn:hover {
+  background: #f5f4f2;
+}
+
+.store-tip {
+  margin: 10px 0 0;
+  font-size: 12px;
   color: #c0392b;
 }
 

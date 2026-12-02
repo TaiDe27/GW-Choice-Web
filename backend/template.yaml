@@ -18,6 +18,19 @@ Parameters:
     Type: String
     Default: https://gw.starseateam.com
     Description: 允许跨域调用的前端站点域名
+  PaypalClientId:
+    Type: String
+    Default: ''
+    Description: PayPal App 的 Client ID（公开信息，会暴露给前端）。留空则 PayPal 功能不可用。
+  PaypalClientSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: PayPal App 的 Secret，仅用于后端服务器对服务器调用，绝不下发到前端。
+  PaypalApiBase:
+    Type: String
+    Default: https://api-m.sandbox.paypal.com
+    Description: PayPal REST API 基础地址（Sandbox 测试环境，正式上线前改为 https://api-m.paypal.com）
 
 Globals:
   Function:
@@ -39,6 +52,21 @@ Resources:
       KeySchema:
         - AttributeName: userId
           KeyType: HASH
+
+  EntitlementTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: productId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: productId
+          KeyType: RANGE
 
   ChoiceHttpApi:
     Type: AWS::Serverless::HttpApi
@@ -119,6 +147,41 @@ Resources:
             ApiId: !Ref ChoiceHttpApi
             Path: /archive
             Method: DELETE
+
+  PaypalFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/paypal/
+      Handler: index.handler
+      Environment:
+        Variables:
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          ENTITLEMENT_TABLE_NAME: !Ref EntitlementTable
+          PAYPAL_CLIENT_ID: !Ref PaypalClientId
+          PAYPAL_CLIENT_SECRET: !Ref PaypalClientSecret
+          PAYPAL_API_BASE: !Ref PaypalApiBase
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EntitlementTable
+      Events:
+        CreateOrder:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /paypal/create-order
+            Method: POST
+        CaptureOrder:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /paypal/capture-order
+            Method: POST
+        Entitlements:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /entitlements
+            Method: GET
 
 Outputs:
   ApiUrl:

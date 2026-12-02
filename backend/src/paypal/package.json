@@ -1,0 +1,11 @@
+{
+  "name": "paypal",
+  "version": "1.0.0",
+  "description": "PayPal 一次性购买（创建订单 / 确认扣款 / 恢复购买）Lambda 函数",
+  "main": "index.js",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/lib-dynamodb": "^3.600.0",
+    "google-auth-library": "^9.11.0"
+  }
+}

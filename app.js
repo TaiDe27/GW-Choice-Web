@@ -30,7 +30,11 @@ const el = {
   choiceATitle: document.getElementById('choice-a-title'),
   choiceADesc: document.getElementById('choice-a-desc'),
   choiceBTitle: document.getElementById('choice-b-title'),
-  choiceBDesc: document.getElementById('choice-b-desc')
+  choiceBDesc: document.getElementById('choice-b-desc'),
+  storeBadge: document.getElementById('store-badge'),
+  paypalButtonContainer: document.getElementById('paypal-button-container'),
+  restoreBtn: document.getElementById('restore-btn'),
+  storeTip: document.getElementById('store-tip')
 };
 
 function api(path, options) {
@@ -77,6 +81,7 @@ function checkArchive() {
         state.lifeState = result.archive;
         showLifeScreen();
         renderState(state.lifeState);
+        initStore();
         return;
       }
       el.continueBtn.hidden = false;
@@ -130,6 +135,7 @@ el.continueBtn.addEventListener('click', () => {
       saveArchive();
       showLifeScreen();
       renderState(state.lifeState);
+      initStore();
     })
     .catch(err => {
       console.error(err);
@@ -272,6 +278,99 @@ el.choiceA.addEventListener('click', () => {
 el.choiceB.addEventListener('click', () => {
   if (state.loading) return;
   requestNextNode('B');
+});
+
+// ---- Fate Token store (one-time PayPal purchase + restore) ----
+
+function showStoreTip(msg) {
+  el.storeTip.textContent = msg;
+  el.storeTip.hidden = !msg;
+}
+
+function setOwned(owned) {
+  el.storeBadge.hidden = !owned;
+  el.paypalButtonContainer.hidden = owned;
+}
+
+function loadPaypalSdk() {
+  return new Promise((resolve, reject) => {
+    if (!window.APP_CONFIG.PAYPAL_CLIENT_ID) {
+      reject(new Error('PayPal is not configured yet'));
+      return;
+    }
+    if (window.paypal) {
+      resolve(window.paypal);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(window.APP_CONFIG.PAYPAL_CLIENT_ID) + '&currency=USD&intent=capture';
+    script.onload = () => resolve(window.paypal);
+    script.onerror = () => reject(new Error('Failed to load PayPal'));
+    document.head.appendChild(script);
+  });
+}
+
+function renderPaypalButtons() {
+  loadPaypalSdk()
+    .then(paypal => {
+      el.paypalButtonContainer.innerHTML = '';
+      paypal
+        .Buttons({
+          createOrder: () =>
+            api('/paypal/create-order', { method: 'POST' }).then(result => {
+              if (!result.ok) {
+                throw new Error(result.message || 'Failed to create order');
+              }
+              return result.orderId;
+            }),
+          onApprove: data =>
+            api('/paypal/capture-order', { method: 'POST', body: JSON.stringify({ orderId: data.orderID }) }).then(result => {
+              if (!result.ok) {
+                throw new Error(result.message || 'Payment was not completed');
+              }
+              setOwned(true);
+              showStoreTip('');
+            }),
+          onError: err => {
+            console.error(err);
+            showStoreTip('Payment failed, please try again.');
+          }
+        })
+        .render(el.paypalButtonContainer);
+    })
+    .catch(err => {
+      console.error(err);
+      // PayPal 尚未配置或加载失败时，隐藏购买入口而不是报错打断用户
+      el.paypalButtonContainer.hidden = true;
+    });
+}
+
+function checkEntitlement(showMessageOnRestore) {
+  return api('/entitlements', { method: 'GET' })
+    .then(result => {
+      if (result.ok) {
+        setOwned(result.owned);
+        if (showMessageOnRestore) {
+          showStoreTip(result.owned ? 'Your purchase has been restored.' : 'No previous purchase found for this account.');
+        }
+      }
+    })
+    .catch(err => {
+      console.error(err);
+      if (showMessageOnRestore) {
+        showStoreTip('Could not check purchase status, please try again.');
+      }
+    });
+}
+
+function initStore() {
+  checkEntitlement(false);
+  renderPaypalButtons();
+}
+
+el.restoreBtn.addEventListener('click', () => {
+  showStoreTip('');
+  checkEntitlement(true);
 });
 
 renderGoogleButton();

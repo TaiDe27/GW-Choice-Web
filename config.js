@@ -2,5 +2,6 @@
    这两项是公开信息（会暴露在前端代码里是正常的，真正的密钥都只放在 Lambda 环境变量里，不会出现在这个文件）。 */
 window.APP_CONFIG = {
   API_BASE_URL: 'https://rlxhfrduag.execute-api.ap-southeast-2.amazonaws.com',
-  GOOGLE_CLIENT_ID: '916572517697-6avvtcl5p439o2vui3nqu1mog8hpb46k.apps.googleusercontent.com'
+  GOOGLE_CLIENT_ID: '916572517697-6avvtcl5p439o2vui3nqu1mog8hpb46k.apps.googleusercontent.com',
+  PAYPAL_CLIENT_ID: '' // 待 PayPal 账号就绪后填入 Sandbox/Live 的 Client ID（公开信息，可放前端）
 };
