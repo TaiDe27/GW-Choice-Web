@@ -49,6 +49,8 @@ function api(path, options) {
 // Google Identity Services 登录成功的回调（在 index.html 里通过 data-callback 绑定）
 function onGoogleSignIn(response) {
   state.idToken = response.credential;
+  document.getElementById('google-signin-box').hidden = true;
+  showWelcomeTip('');
   checkArchive();
 }
 window.onGoogleSignIn = onGoogleSignIn;
@@ -88,6 +90,7 @@ function checkArchive() {
     })
     .catch(err => {
       console.error(err);
+      document.getElementById('google-signin-box').hidden = false;
       showWelcomeTip('Failed to load archive: ' + err.message);
     });
 }
