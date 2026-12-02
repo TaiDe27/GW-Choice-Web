@@ -17,7 +17,7 @@ async function verifyUser(apiEvent) {
   const authHeader = headers.authorization || headers.Authorization || '';
   const token = authHeader.replace(/^Bearer\s+/i, '').trim();
   if (!token) {
-    throw new Error('缺少登录凭证');
+    throw new Error('Missing login credential');
   }
 
   const ticket = await googleClient.verifyIdToken({
@@ -26,7 +26,7 @@ async function verifyUser(apiEvent) {
   });
   const payload = ticket.getPayload();
   if (!payload || !payload.sub) {
-    throw new Error('登录凭证无效');
+    throw new Error('Invalid login credential');
   }
   return payload.sub;
 }
@@ -75,7 +75,7 @@ exports.handler = async apiEvent => {
       return respond(200, { ok: true });
     }
 
-    return respond(405, { ok: false, message: '不支持的请求方法：' + method });
+    return respond(405, { ok: false, message: 'Unsupported request method: ' + method });
   } catch (err) {
     return respond(500, { ok: false, message: err.message });
   }

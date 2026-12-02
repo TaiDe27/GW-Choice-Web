@@ -83,7 +83,7 @@ function checkArchive() {
     })
     .catch(err => {
       console.error(err);
-      showWelcomeTip('读取存档失败：' + err.message);
+      showWelcomeTip('Failed to load archive: ' + err.message);
     });
 }
 
@@ -94,7 +94,7 @@ function showLifeScreen() {
 
 function saveArchive() {
   api('/archive', { method: 'POST', body: JSON.stringify({ archive: state.lifeState }) }).catch(err =>
-    console.error('存档失败', err)
+    console.error('Failed to save archive', err)
   );
 }
 
@@ -107,7 +107,7 @@ el.continueBtn.addEventListener('click', () => {
   api('/start', { method: 'POST' })
     .then(result => {
       if (!result.ok) {
-        throw new Error(result.message || '降生失败，请重试');
+        throw new Error(result.message || 'Birth failed, please try again');
       }
 
       state.lifeState = {
@@ -134,7 +134,7 @@ el.continueBtn.addEventListener('click', () => {
     .catch(err => {
       console.error(err);
       el.continueBtn.hidden = false;
-      showWelcomeTip(err.message || '连接异常，请检查配置后重试');
+      showWelcomeTip(err.message || 'Connection error, please check your configuration and try again');
     })
     .finally(() => {
       state.loading = false;
@@ -150,7 +150,7 @@ function renderState(life) {
 
   const body = node.age && node.age.body;
   const mind = node.age && node.age.mind;
-  el.metaAge.textContent = body + '岁' + (mind && mind !== body ? `（意识年龄 ${mind}岁）` : '');
+  el.metaAge.textContent = body + ' yrs' + (mind && mind !== body ? ` (mind age ${mind})` : '');
   el.metaTime.textContent = node.time;
   el.metaLocation.textContent = node.location;
   el.nodeStory.textContent = node.story;
@@ -175,7 +175,7 @@ function renderState(life) {
   el.choiceBDesc.textContent = node.choices[1].desc;
 
   el.lifeTip.hidden = true;
-  window.scrollTo(0, 0); // 新节点渲染后回到页面顶部
+  window.scrollTo(0, 0); // Scroll back to the top after rendering a new node
 }
 
 function setChoicesDisabled(disabled) {
@@ -222,7 +222,7 @@ function requestNextNode(key) {
   api('/next', { method: 'POST', body: JSON.stringify(payload) })
     .then(result => {
       if (!result.ok) {
-        throw new Error(result.message || '命运生成失败，请重试');
+        throw new Error(result.message || 'Failed to generate the next node, please try again');
       }
 
       const newNode = result.node;
@@ -257,7 +257,7 @@ function requestNextNode(key) {
       console.error(err);
       el.loadingMask.hidden = true;
       setChoicesDisabled(false);
-      el.lifeTip.textContent = err.message || '连接异常，请重试';
+      el.lifeTip.textContent = err.message || 'Connection error, please try again';
       el.lifeTip.hidden = false;
     })
     .finally(() => {

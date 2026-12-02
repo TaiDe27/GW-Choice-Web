@@ -10,7 +10,7 @@ function extractJson(text) {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start === -1 || end === -1 || end < start) {
-    throw new Error('生成内容不是合法 JSON：' + text.slice(0, 200));
+    throw new Error('Generated content is not valid JSON: ' + text.slice(0, 200));
   }
   return JSON.parse(text.slice(start, end + 1));
 }
@@ -18,11 +18,11 @@ function extractJson(text) {
 function callEngine(messages) {
   return new Promise((resolve, reject) => {
     if (!ENGINE_KEY) {
-      reject(new Error('未配置环境变量 OPENROUTER_API_KEY'));
+      reject(new Error('Missing environment variable OPENROUTER_API_KEY'));
       return;
     }
     if (!ENGINE_MODEL) {
-      reject(new Error('未配置环境变量 OPENROUTER_MODEL'));
+      reject(new Error('Missing environment variable OPENROUTER_MODEL'));
       return;
     }
 
@@ -39,7 +39,7 @@ function callEngine(messages) {
     try {
       url = new URL(ENGINE_URL);
     } catch (e) {
-      reject(new Error('OPENROUTER_API_URL 配置无效'));
+      reject(new Error('Invalid OPENROUTER_API_URL configuration'));
       return;
     }
 
@@ -64,14 +64,14 @@ function callEngine(messages) {
         });
         res.on('end', () => {
           if (res.statusCode < 200 || res.statusCode >= 300) {
-            reject(new Error('生成服务返回异常（HTTP ' + res.statusCode + '）：' + raw.slice(0, 300)));
+            reject(new Error('Generation service returned an error (HTTP ' + res.statusCode + '): ' + raw.slice(0, 300)));
             return;
           }
           try {
             const parsed = JSON.parse(raw);
             const content = parsed.choices && parsed.choices[0] && parsed.choices[0].message && parsed.choices[0].message.content;
             if (!content) {
-              reject(new Error('生成服务未返回有效内容'));
+              reject(new Error('Generation service returned no valid content'));
               return;
             }
             resolve(extractJson(content));
@@ -84,7 +84,7 @@ function callEngine(messages) {
 
     req.on('error', reject);
     req.on('timeout', () => {
-      req.destroy(new Error('生成服务请求超时'));
+      req.destroy(new Error('Generation service request timed out'));
     });
     req.write(body);
     req.end();
@@ -94,7 +94,7 @@ function callEngine(messages) {
 function normalizeNode(data, nodeIndex) {
   return {
     nodeIndex,
-    title: data.title || '无题之章',
+    title: data.title || 'Untitled Chapter',
     age: {
       body: (data.age && data.age.body) || 0,
       mind: data.age && data.age.mind ? data.age.mind : null
@@ -107,8 +107,8 @@ function normalizeNode(data, nodeIndex) {
       Array.isArray(data.choices) && data.choices.length >= 2
         ? data.choices.slice(0, 2)
         : [
-            { title: '静观其变', desc: '暂不采取行动，等待局势明朗。' },
-            { title: '主动出击', desc: '立刻行动，改变当下处境。' }
+            { title: 'Wait and watch', desc: 'Hold off for now and let things become clearer.' },
+            { title: 'Act now', desc: 'Take immediate action to change the current situation.' }
           ]
   };
 }
@@ -232,6 +232,8 @@ B · 选择标题
 ————
 
 【输出格式要求（程序解析用，与上面的创作设定无关，必须严格遵守）】
+
+本网页版面向英文用户，JSON 中所有面向用户展示的文本内容（title、story、time、location、resources 里的 asset/status、choices 里的 title/desc）一律使用英文书写，不得出现任何中文字符；字段名（JSON key）本身保持英文不变。time 字段也必须用英文表达日期和时间（例如 "April 9, 1467, early morning" 这种英文写法），不要输出中文年月日或中文时段词。
 
 只能返回一个严格合法的 JSON 对象，不能包含任何额外说明文字、注释或 Markdown 代码块标记。字段顺序必须严格按下面排列，结构为：
 {
