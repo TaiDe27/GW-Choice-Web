@@ -15,7 +15,6 @@ body {
 
 /* 欢迎页 */
 #welcome-screen {
-  display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -23,6 +22,12 @@ body {
   padding: 48px 24px;
   background: linear-gradient(160deg, #24243e, #302b63, #0f0c29);
   color: #fff;
+}
+
+/* 重要：不能直接写 display:flex，因为作者样式的优先级高于浏览器对 [hidden] 的默认 display:none，
+   直接设置会导致元素被 JS 设置 hidden 后仍然可见；用 :not([hidden]) 才能和 hidden 属性共存 */
+#welcome-screen:not([hidden]) {
+  display: flex;
 }
 
 .brand-mark {
@@ -251,11 +256,15 @@ body {
   position: fixed;
   inset: 0;
   background: rgba(255, 255, 255, 0.92);
-  display: flex;
   align-items: center;
   justify-content: center;
   font-size: 14px;
   color: #555;
+}
+
+/* 同上：用 :not([hidden]) 代替直接写 display:flex，避免覆盖 hidden 属性的隐藏效果 */
+.mask:not([hidden]) {
+  display: flex;
 }
 
 #life-screen .tip {
@@ -343,11 +352,15 @@ body {
   }
 
   #life-screen {
-    display: flex;
     justify-content: center;
     padding: 40px 24px;
     min-height: 100vh;
     align-items: flex-start;
+  }
+
+  /* 同上：避免覆盖 hidden 属性 */
+  #life-screen:not([hidden]) {
+    display: flex;
   }
 
   .life {
