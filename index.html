@@ -67,11 +67,6 @@
 
       <div class="footer">
         <span>Years lived: <span id="cumulative-years"></span> | Life node: <span id="footer-node-index"></span> | Remaining possibilities: ∞</span>
-        <div class="legal-links">
-          <a href="terms.html">Terms</a>
-          <span>·</span>
-          <a href="privacy.html">Privacy</a>
-        </div>
       </div>
 
       <div class="choices">
@@ -102,16 +97,17 @@
         <div id="paypal-button-container"></div>
         <button id="restore-btn" class="restore-btn">Restore Purchase</button>
         <p class="store-tip" id="store-tip" hidden></p>
-        <div class="legal-links"><a href="terms.html" target="_blank">Terms</a></div>
+        <div class="legal-links"><a href="terms.html" target="_blank">Terms</a><span>·</span><a href="privacy.html" target="_blank">Privacy</a></div>
       </div>
-    </div>
-
-    <div class="mask" id="loading-mask" hidden>
-      <p>Your fate is being written…</p>
     </div>
 
     <p class="tip" id="life-tip" hidden></p>
   </section>
+
+  <!-- 放在两个页面之外，开局和选择时都能显示 -->
+  <div class="mask" id="loading-mask" hidden>
+    <p>Your fate is being written…</p>
+  </div>
 
   <script src="config.js"></script>
   <script src="app.js"></script>

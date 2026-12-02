@@ -106,6 +106,7 @@ el.continueBtn.addEventListener('click', () => {
   state.loading = true;
   el.continueBtn.hidden = true;
   showWelcomeTip('');
+  el.loadingMask.hidden = false;
 
   api('/start', { method: 'POST' })
     .then(result => {
@@ -123,6 +124,7 @@ el.continueBtn.addEventListener('click', () => {
       showWelcomeTip(err.message || 'Connection error, please check your configuration and try again');
     })
     .finally(() => {
+      el.loadingMask.hidden = true;
       state.loading = false;
     });
 });

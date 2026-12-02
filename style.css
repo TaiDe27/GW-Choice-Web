@@ -403,8 +403,4 @@ body {
   .choice-btn {
     flex: 1;
   }
-
-  .mask {
-    border-radius: 20px;
-  }
 }
