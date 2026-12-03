@@ -13,12 +13,14 @@ function buildUserMessage(life, choiceKey, chosen, shouldSummarize) {
   const choiceLine = `主角做出的选择是：${choiceKey} · ${chosen.title}（${chosen.desc}）`;
   const hiddenLine = `目前的隐藏状态（仅供你参考，绝不能泄露给用户）：${JSON.stringify(life.hiddenState || {})}`;
   const nextIndex = life.nodeIndex + 1;
+  const placeLine = `上一节点时间：${life.node.time}\n上一节点地点：${life.node.location}\n（世界、国家、城市、街道的名称须与此保持一致；主角迁移时只改变实际移动到的部分，不得给同一地方换名）`;
 
   if (life.usingSummary) {
     return `这是主角此前的人生记忆摘要：${life.memorySummary || '（暂无）'}
 
 上一节点标题：${life.node.title}
 上一节点剧情：${life.node.story}
+${placeLine}
 
 ${choiceLine}
 
@@ -36,6 +38,8 @@ ${hiddenLine}
 
   return `这是主角目前为止的完整人生历史记录（JSON数组，每项含节点序号/标题/剧情/该节点做出的选择）：
 ${historyText}
+
+${placeLine}
 
 ${choiceLine}
 
