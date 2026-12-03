@@ -11,6 +11,10 @@ Parameters:
   OpenRouterModel:
     Type: String
     Description: OpenRouter 上使用的模型标识（部署时传入）
+  ChineseUserIds:
+    Type: String
+    Default: ''
+    Description: 返回中文剧情的账号 userId（Google sub），逗号分隔；其他账号返回英文
   GoogleClientId:
     Type: String
     Description: Google OAuth 客户端 ID，用于校验前端登录传来的 ID Token
@@ -103,6 +107,7 @@ Resources:
         Variables:
           OPENROUTER_API_KEY: !Ref OpenRouterApiKey
           OPENROUTER_MODEL: !Ref OpenRouterModel
+          CHINESE_USER_IDS: !Ref ChineseUserIds
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           STATE_TABLE_NAME: !Ref LifeStateTable
           ARCHIVE_TABLE_NAME: !Ref LifeArchiveTable
@@ -128,6 +133,7 @@ Resources:
         Variables:
           OPENROUTER_API_KEY: !Ref OpenRouterApiKey
           OPENROUTER_MODEL: !Ref OpenRouterModel
+          CHINESE_USER_IDS: !Ref ChineseUserIds
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           STATE_TABLE_NAME: !Ref LifeStateTable
           ARCHIVE_TABLE_NAME: !Ref LifeArchiveTable

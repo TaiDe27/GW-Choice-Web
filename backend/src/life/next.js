@@ -1,7 +1,7 @@
 // backend/src/life/next.js
 // 浏览器只传“当前节点号 + 选 A 还是 B”，剧情历史和节点号都以服务器记录为准
 const { GetCommand } = require('@aws-sdk/lib-dynamodb');
-const { callEngine, normalizeNode, SYSTEM_PROMPT } = require('./engine');
+const { callEngine, normalizeNode, systemPrompt } = require('./engine');
 const { ddb, respond, fail, withUser, loadLife, saveLife, publicLife } = require('./common');
 
 const FULL_HISTORY_LIMIT = 40;
@@ -77,7 +77,7 @@ exports.handler = withUser(async (userId, apiEvent) => {
   const shouldSummarize = !life.usingSummary && life.nodeIndex >= FULL_HISTORY_LIMIT;
 
   const data = await callEngine([
-    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'system', content: systemPrompt(userId) },
     { role: 'user', content: buildUserMessage(life, choiceKey, chosen, shouldSummarize) }
   ]);
 

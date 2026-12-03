@@ -262,7 +262,18 @@ B · 选择标题
   "hiddenState": { "worldSystem": "现实世界/平行宇宙/远古之境体系/王权纷争体系/秘术学院体系 之一，用于你自己保持体系不漂移", "potentialItems": ["道具1", "道具2"], "notes": "供你自己保持连贯性的简短备忘，不会展示给用户" }
 }`;
 
+// 默认返回英文；CHINESE_USER_IDS（逗号分隔的 userId，部署参数传入）中的账号改为返回中文
+const CHINESE_USER_IDS = (process.env.CHINESE_USER_IDS || '').split(',').map(id => id.trim()).filter(Boolean);
+const ENGLISH_RULE = /本网页版面向英文用户[^\n]*/;
+const CHINESE_RULE =
+  'JSON 中所有面向用户展示的文本内容（title、story、time、location、resources 里的 asset/status、choices 里的 title/desc）一律使用简体中文书写（包括人名和地名）；字段名（JSON key）本身保持英文不变。';
+
+function systemPrompt(userId) {
+  return CHINESE_USER_IDS.includes(userId) ? SYSTEM_PROMPT.replace(ENGLISH_RULE, CHINESE_RULE) : SYSTEM_PROMPT;
+}
+
 module.exports = {
+  systemPrompt,
   callEngine,
   normalizeNode,
   SYSTEM_PROMPT

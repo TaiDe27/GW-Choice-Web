@@ -1,5 +1,5 @@
 // backend/src/life/start.js
-const { callEngine, normalizeNode, SYSTEM_PROMPT } = require('./engine');
+const { callEngine, normalizeNode, systemPrompt } = require('./engine');
 const { respond, withUser, loadLife, saveLife, publicLife } = require('./common');
 
 function genUniverseId() {
@@ -21,7 +21,7 @@ exports.handler = withUser(async userId => {
   const universeId = genUniverseId();
 
   const messages = [
-    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'system', content: systemPrompt(userId) },
     {
       role: 'user',
       content:
