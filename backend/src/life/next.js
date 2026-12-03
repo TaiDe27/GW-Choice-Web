@@ -13,6 +13,7 @@ function buildUserMessage(life, choiceKey, chosen, shouldSummarize) {
   const choiceLine = `主角做出的选择是：${choiceKey} · ${chosen.title}（${chosen.desc}）`;
   const hiddenLine = `目前的隐藏状态（仅供你参考，绝不能泄露给用户）：${JSON.stringify(life.hiddenState || {})}`;
   const nextIndex = life.nodeIndex + 1;
+  const coreLine = '必须遵守（最高优先级）：加快节奏，增加转折，每个节点都有实质性变化（最重要），核心是：时间跨度拉大、事件密度提高、每节点出现身份或格局的反转。';
   const placeLine = `上一节点时间：${life.node.time}\n上一节点地点：${life.node.location}\n（世界、国家、城市、街道的名称须与此保持一致；主角迁移时只改变实际移动到的部分，不得给同一地方换名）`;
 
   if (life.usingSummary) {
@@ -25,6 +26,8 @@ ${placeLine}
 ${choiceLine}
 
 ${hiddenLine}
+
+${coreLine}
 
 请据此生成第${nextIndex}个人生节点，并在返回 JSON 中新增字段 memorySummary（不超过150字，融合本次新进展后的最新摘要，用于后续保持人物连贯性）。`;
   }
@@ -44,6 +47,8 @@ ${placeLine}
 ${choiceLine}
 
 ${hiddenLine}
+
+${coreLine}
 
 请据此生成第${nextIndex}个人生节点。${extra}`;
 }
