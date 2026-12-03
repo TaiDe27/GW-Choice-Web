@@ -20,7 +20,7 @@ backend/             AWS SAM 后端
 ## 一、准备账号与密钥（这些只能你自己完成）
 
 1. **GitHub**：在账号 `Taide27` 下新建一个**公开**仓库 `GW-Choice-Web`，把本目录内容推送上去。
-2. **OpenRouter**：注册 OpenRouter 账号，申请一个 API Key，并确认 `hy4-flash` 对应的模型标识（部署时会用到）。
+2. **OpenRouter**：注册 OpenRouter 账号，申请一个 API Key，并确认要用的模型标识（当前为 `openai/gpt-6.1-terra`，关闭推理）。
 3. **Google OAuth**：去 [Google Cloud Console](https://console.cloud.google.com/apis/credentials) 创建一个 OAuth 2.0 客户端 ID：
    - 应用类型选"Web 应用"；
    - "已获授权的 JavaScript 来源"填 `https://gw.starseateam.com`；
@@ -37,7 +37,7 @@ sam deploy --guided
 
 `sam deploy --guided` 过程中会询问几个参数，按提示填入：
 - `OpenRouterApiKey`：你的 OpenRouter API Key（不会写进代码仓库，只存在 Lambda 环境变量里）
-- `OpenRouterModel`：OpenRouter 上 hy4-flash 的模型标识
+- `OpenRouterModel`：OpenRouter 上的模型标识（当前为 `openai/gpt-6.1-terra`）
 - `GoogleClientId`：上一步拿到的 Google OAuth Client ID
 - `AllowedOrigin`：保持默认 `https://gw.starseateam.com` 即可
 
