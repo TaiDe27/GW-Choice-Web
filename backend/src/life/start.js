@@ -1,5 +1,6 @@
 // backend/src/life/start.js
-const { callEngine, normalizeNode, systemPrompt } = require('./engine');
+const { randomInt } = require('crypto');
+const { callEngine, normalizeNode, systemPrompt, WORLD_SYSTEMS, worldLine } = require('./engine');
 const { respond, withUser, loadLife, saveLife, publicLife } = require('./common');
 
 function genUniverseId() {
@@ -19,13 +20,15 @@ exports.handler = withUser(async userId => {
   }
 
   const universeId = genUniverseId();
+  const worldSystem = WORLD_SYSTEMS[randomInt(WORLD_SYSTEMS.length)];
 
   const messages = [
     { role: 'system', content: systemPrompt(userId) },
     {
       role: 'user',
       content:
-        '请生成人生第1个节点。主角刚刚以7岁的身体降生，这是故事的开端。请完全随机设定所处的世界背景、具体街道级地点、周遭环境与起始资源表格，并按规则秘密选定两项潜力资源。'
+        '请生成人生第1个节点。主角刚刚以7岁的身体降生，这是故事的开端。请完全随机设定所处的世界背景、具体街道级地点、周遭环境与起始资源表格，并按规则秘密选定两项潜力资源。' +
+        worldLine(worldSystem)
     }
   ];
 
@@ -33,9 +36,10 @@ exports.handler = withUser(async userId => {
   const node = normalizeNode(data, 1);
   const life = {
     universeId,
+    worldSystem,
     nodeIndex: 1,
     node,
-    hiddenState: data.hiddenState || {},
+    hiddenState: Object.assign({}, data.hiddenState, { worldSystem }),
     history: [{ nodeIndex: 1, title: node.title, story: node.story, choiceMade: null }],
     memorySummary: '',
     usingSummary: false
