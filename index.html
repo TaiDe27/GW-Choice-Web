@@ -4,14 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GW: Choice</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&display=swap" />
   <link rel="stylesheet" href="style.css" />
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://accounts.google.com/gsi/client?hl=en" async defer></script>
 </head>
 <body>
   <!-- Welcome screen -->
-  <section id="welcome-screen" class="screen">
+  <section id="welcome-screen" class="screen cosmos">
     <div class="brand">
-      <span class="brand-mark">∞</span>
+      <div class="brand-emblem" aria-hidden="true">
+        <span class="brand-mark">∞</span>
+        <span class="brand-reflection">∞</span>
+      </div>
       <h1 class="brand-title">GW: Choice</h1>
       <p class="brand-sub">Somewhere among countless parallel universes, a version of you is about to open its eyes.</p>
     </div>
@@ -20,13 +25,24 @@
 
     <p id="welcome-tip" class="tip" hidden></p>
 
-    <button id="continue-btn" class="continue-btn" hidden>Continue</button>
-
     <div class="legal-links">
       <a href="terms.html">Terms</a>
       <span>·</span>
       <a href="privacy.html">Privacy</a>
     </div>
+  </section>
+
+  <!-- Intro screen: shown after sign-in when there is no saved life -->
+  <section id="intro-screen" class="screen cosmos" hidden>
+    <div class="intro">
+      <p>This is a mirror to see yourself in, not a game to be won.</p>
+      <p>No ending is written in advance, waiting for you to unlock it, and there is no “right choice.”</p>
+      <p>Every step is one you live your way into; not even the system can foresee it.</p>
+      <p>You make choices in another life and bear what follows, and in the end you look back and think about your own — and about life, the world, and the universe.</p>
+      <p>How far your thoughts go, and what you come to see, is yours to decide. We will not draw the conclusion for you.</p>
+    </div>
+    <p id="intro-tip" class="tip" hidden></p>
+    <button id="continue-btn" class="continue-btn">Continue</button>
   </section>
 
   <!-- Life screen -->
@@ -104,8 +120,8 @@
     <p class="tip" id="life-tip" hidden></p>
   </section>
 
-  <!-- 放在两个页面之外，开局和选择时都能显示 -->
-  <div class="mask" id="loading-mask" hidden>
+  <!-- 放在各页面之外，开局和选择时都能显示 -->
+  <div class="mask cosmos" id="loading-mask" hidden>
     <p>Your fate is being written…</p>
   </div>
 

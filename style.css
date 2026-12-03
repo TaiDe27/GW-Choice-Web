@@ -13,54 +13,172 @@ body {
   min-height: 100vh;
 }
 
-/* 欢迎页 */
-#welcome-screen {
+/* 深空与镜面：首页、第 2 页、等待页共用 */
+.cosmos {
+  --serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --ice: #e9edf7;
+  --gold: #d9c58f;
+  color: var(--ice);
+  background: radial-gradient(ellipse at 50% 38%, #111a33 0%, #070b18 55%, #03050c 100%);
+  isolation: isolate;
+}
+
+/* 两层稀疏星点，错开闪烁 */
+.cosmos::before,
+.cosmos::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: repeat;
+  animation: twinkle 6s ease-in-out infinite alternate;
+}
+
+.cosmos::before {
+  background-image:
+    radial-gradient(1px 1px at 23px 41px, #fff, transparent),
+    radial-gradient(1px 1px at 187px 133px, #cfd8ff, transparent),
+    radial-gradient(1.5px 1.5px at 301px 267px, #fff, transparent),
+    radial-gradient(1px 1px at 97px 311px, #fff, transparent);
+  background-size: 347px 359px;
+}
+
+.cosmos::after {
+  background-image:
+    radial-gradient(1px 1px at 61px 207px, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 241px 59px, #f3e6bd, transparent),
+    radial-gradient(1px 1px at 403px 371px, #fff, transparent);
+  background-size: 457px 433px;
+  animation-delay: -3s;
+}
+
+#welcome-screen,
+#intro-screen {
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
   padding: 48px 24px;
-  background: linear-gradient(160deg, #24243e, #302b63, #0f0c29);
-  color: #fff;
 }
 
 /* 重要：不能直接写 display:flex，因为作者样式的优先级高于浏览器对 [hidden] 的默认 display:none，
    直接设置会导致元素被 JS 设置 hidden 后仍然可见；用 :not([hidden]) 才能和 hidden 属性共存 */
-#welcome-screen:not([hidden]) {
+#welcome-screen:not([hidden]),
+#intro-screen:not([hidden]) {
   display: flex;
 }
 
-.brand-mark {
-  font-size: 48px;
+.brand-emblem {
+  line-height: 0.8;
+  margin-bottom: 20px;
+  animation: appear 1.2s ease both;
+}
+
+.brand-mark,
+.brand-reflection {
   display: block;
-  margin-bottom: 8px;
+  font-family: var(--serif);
+  font-size: 88px;
+}
+
+.brand-mark {
+  text-shadow: 0 0 18px rgba(190, 205, 255, 0.55), 0 0 48px rgba(217, 197, 143, 0.3);
+  animation: breathe 5s ease-in-out infinite;
+}
+
+.brand-reflection {
+  margin-top: -0.25em;
+  transform: scaleY(-1);
+  opacity: 0.22;
+  filter: blur(1px);
+  -webkit-mask-image: linear-gradient(to top, #000 20%, transparent 80%);
+  mask-image: linear-gradient(to top, #000 20%, transparent 80%);
 }
 
 .brand-title {
-  font-size: 30px;
-  letter-spacing: 4px;
-  margin: 0 0 12px;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 36px;
+  letter-spacing: 8px;
+  margin: 0 0 14px;
+  animation: appear 1.2s ease 0.4s both;
 }
 
 .brand-sub {
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.75);
-  margin-bottom: 36px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 18px;
+  line-height: 1.7;
+  color: rgba(233, 237, 247, 0.75);
+  max-width: 460px;
+  margin: 0 auto 40px;
+  animation: appear 1.2s ease 0.8s both;
 }
 
 .signin-box {
   margin-bottom: 24px;
+  color-scheme: light;
+  animation: appear 1.2s ease 1.2s both;
 }
 
+.intro {
+  max-width: 560px;
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.7;
+}
+
+.intro p {
+  margin: 0 0 22px;
+  animation: appear 1.4s ease both;
+}
+
+.intro p:nth-child(1) { color: var(--gold); }
+.intro p:nth-child(2) { animation-delay: 0.7s; }
+.intro p:nth-child(3) { animation-delay: 1.4s; }
+.intro p:nth-child(4) { animation-delay: 2.1s; }
+.intro p:nth-child(5) { animation-delay: 2.8s; }
+
 .continue-btn {
-  padding: 14px 48px;
-  background: #ffffff;
-  color: #24243e;
-  border: none;
-  border-radius: 24px;
-  font-size: 15px;
-  letter-spacing: 2px;
+  margin-top: 18px;
+  padding: 13px 52px;
+  background: transparent;
+  color: var(--ice);
+  border: 1px solid rgba(217, 197, 143, 0.6);
+  border-radius: 28px;
+  font-family: var(--serif);
+  font-size: 18px;
+  letter-spacing: 3px;
   cursor: pointer;
+  animation: appear 1.2s ease 3.5s both;
+}
+
+.continue-btn:hover,
+.continue-btn:focus-visible {
+  background: rgba(217, 197, 143, 0.14);
+}
+
+@keyframes appear {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes breathe {
+  50% { opacity: 0.7; }
+}
+
+@keyframes twinkle {
+  from { opacity: 0.25; }
+  to { opacity: 0.8; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cosmos *,
+  .cosmos::before,
+  .cosmos::after {
+    animation: none !important;
+  }
 }
 
 .tip {
@@ -255,11 +373,12 @@ body {
 .mask {
   position: fixed;
   inset: 0;
-  background: rgba(255, 255, 255, 0.92);
+  z-index: 20;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
-  color: #555;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 20px;
 }
 
 /* 同上：用 :not([hidden]) 代替直接写 display:flex，避免覆盖 hidden 属性的隐藏效果 */
@@ -344,21 +463,26 @@ body {
     background: #efece7;
   }
 
-  #welcome-screen {
+  #welcome-screen,
+  #intro-screen {
     padding: 64px 24px;
   }
 
-  .brand-mark {
-    font-size: 60px;
+  .brand-mark,
+  .brand-reflection {
+    font-size: 108px;
   }
 
   .brand-title {
-    font-size: 38px;
+    font-size: 46px;
   }
 
   .brand-sub {
-    font-size: 15px;
-    max-width: 480px;
+    font-size: 20px;
+  }
+
+  .intro {
+    font-size: 23px;
   }
 
   #life-screen {

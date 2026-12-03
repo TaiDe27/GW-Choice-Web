@@ -13,6 +13,8 @@ const el = {
   welcomeScreen: document.getElementById('welcome-screen'),
   lifeScreen: document.getElementById('life-screen'),
   welcomeTip: document.getElementById('welcome-tip'),
+  introScreen: document.getElementById('intro-screen'),
+  introTip: document.getElementById('intro-tip'),
   continueBtn: document.getElementById('continue-btn'),
   loadingMask: document.getElementById('loading-mask'),
   lifeTip: document.getElementById('life-tip'),
@@ -69,7 +71,8 @@ function renderGoogleButton() {
   window.google.accounts.id.renderButton(document.getElementById('google-signin-box'), {
     theme: 'outline',
     size: 'large',
-    shape: 'pill'
+    shape: 'pill',
+    locale: 'en'
   });
 }
 
@@ -88,7 +91,7 @@ function checkArchive() {
         renderState(state.lifeState);
         return;
       }
-      el.continueBtn.hidden = false;
+      showIntroScreen();
     })
     .catch(err => {
       console.error(err);
@@ -100,8 +103,20 @@ function checkArchive() {
     });
 }
 
+function showIntroScreen() {
+  el.welcomeScreen.hidden = true;
+  el.introScreen.hidden = false;
+  window.scrollTo(0, 0);
+}
+
+function showIntroTip(msg) {
+  el.introTip.textContent = msg;
+  el.introTip.hidden = !msg;
+}
+
 function showLifeScreen() {
   el.welcomeScreen.hidden = true;
+  el.introScreen.hidden = true;
   el.lifeScreen.hidden = false;
 }
 
@@ -109,7 +124,7 @@ el.continueBtn.addEventListener('click', () => {
   if (state.loading) return;
   state.loading = true;
   el.continueBtn.hidden = true;
-  showWelcomeTip('');
+  showIntroTip('');
   el.loadingMask.hidden = false;
 
   api('/start', { method: 'POST' })
@@ -119,13 +134,14 @@ el.continueBtn.addEventListener('click', () => {
       }
 
       state.lifeState = result.life;
+      el.continueBtn.hidden = false;
       showLifeScreen();
       renderState(state.lifeState);
     })
     .catch(err => {
       console.error(err);
       el.continueBtn.hidden = false;
-      showWelcomeTip(err.message || 'Connection error, please check your configuration and try again');
+      showIntroTip(err.message || 'Connection error, please try again');
     })
     .finally(() => {
       el.loadingMask.hidden = true;
