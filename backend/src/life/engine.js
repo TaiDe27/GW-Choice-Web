@@ -110,10 +110,17 @@ function callEngine(messages) {
   });
 }
 
+// 模型有时把版式示例里的“∞ 宇宙编号 · 人生第 N 节点：”写进标题，页面已单独显示这些信息
+const TITLE_PREFIX = /^\s*(?:∞[^:：]*?)?(?:(?:人生)?第\s*[0-9一二三四五六七八九十百零]+\s*个?(?:人生)?节点|(?:Life\s+)?Node\s*\d+)\s*(?:[:：\-—·|]\s*|$)/i;
+
+function cleanTitle(title) {
+  return String(title || '').replace(TITLE_PREFIX, '').replace(/^\s*∞\s*/, '').trim();
+}
+
 function normalizeNode(data, nodeIndex) {
   return {
     nodeIndex,
-    title: data.title || 'Untitled Chapter',
+    title: cleanTitle(data.title) || 'Untitled Chapter',
     age: {
       body: (data.age && data.age.body) || 0,
       mind: data.age && data.age.mind ? data.age.mind : null
