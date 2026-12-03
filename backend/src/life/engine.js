@@ -175,7 +175,7 @@ A 与 B 只通向不同的人生段落，不隐含优劣、奖励或惩罚。
 
 使用具有画面感、文学性、沉浸感和想象力的语言，描述上一次选择带来的结果以及当前发生的新事件。
 
-剧情正文不得超过200字。
+剧情正文长度为 120-160 个英文单词。
 
 当前资源
 
@@ -256,7 +256,7 @@ B · 选择标题
   "age": { "body": 数字, "mind": 数字或null（若与body相同则为null）},
   "time": "当前世界具体时间，例如具体年月日与时刻",
   "location": "完整地点（按当前所处体系选用合适的层级，例如宇宙·星球·国家·城市·街道，或朝代·年号·地域·具体位置，各级之间一律用“·”分隔，不要用“/”）",
-  "story": "剧情正文，不超过200字，第二人称，需体现主角对人生的感受",
+  "story": "剧情正文，120-160 个英文单词，第二人称，需体现主角对人生的感受",
   "resources": [ { "asset": "资产名", "status": "当前状态或数值" } ],
   "choices": [ { "title": "选择A标题", "desc": "具体行动内容" }, { "title": "选择B标题", "desc": "具体行动内容" } ],
   "hiddenState": { "worldSystem": "现实世界/平行宇宙/远古之境体系/王权纷争体系/秘术学院体系 之一，用于你自己保持体系不漂移", "potentialItems": ["道具1", "道具2"], "notes": "供你自己保持连贯性的简短备忘，不会展示给用户" }
@@ -269,7 +269,8 @@ const CHINESE_RULE =
   'JSON 中所有面向用户展示的文本内容（title、story、time、location、resources 里的 asset/status、choices 里的 title/desc）一律使用简体中文书写（包括人名和地名）；字段名（JSON key）本身保持英文不变。';
 
 function systemPrompt(userId) {
-  return CHINESE_USER_IDS.includes(userId) ? SYSTEM_PROMPT.replace(ENGLISH_RULE, CHINESE_RULE) : SYSTEM_PROMPT;
+  if (!CHINESE_USER_IDS.includes(userId)) return SYSTEM_PROMPT;
+  return SYSTEM_PROMPT.replace(ENGLISH_RULE, CHINESE_RULE).split('120-160 个英文单词').join('180-250 个汉字');
 }
 
 module.exports = {
