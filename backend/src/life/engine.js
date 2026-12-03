@@ -32,7 +32,9 @@ function callEngine(messages) {
       temperature: 1.1,
       top_p: 0.9,
       stream: false,
-      reasoning: { effort: 'none' } // 关闭隐藏思考过程，避免长时间空等
+      reasoning: { effort: 'none' }, // 关闭隐藏思考过程，避免长时间空等
+      // 优先走 OpenAI 的 fast 档（单价为标准档 2 倍）；不可用时 OpenRouter 自动换其他线路
+      provider: { order: ['openai/fast'] }
     });
 
     let url;
@@ -43,6 +45,7 @@ function callEngine(messages) {
       return;
     }
 
+    const startedAt = Date.now();
     const req = https.request(
       {
         hostname: url.hostname,
@@ -69,6 +72,21 @@ function callEngine(messages) {
           }
           try {
             const parsed = JSON.parse(raw);
+            // 只记用量和耗时，不记任何剧情内容
+            const usage = parsed.usage || {};
+            console.log(
+              JSON.stringify({
+                metric: 'engine',
+                ms: Date.now() - startedAt,
+                model: parsed.model,
+                provider: parsed.provider,
+                serviceTier: parsed.service_tier,
+                promptTokens: usage.prompt_tokens,
+                completionTokens: usage.completion_tokens,
+                reasoningTokens: usage.completion_tokens_details && usage.completion_tokens_details.reasoning_tokens,
+                cost: usage.cost
+              })
+            );
             const content = parsed.choices && parsed.choices[0] && parsed.choices[0].message && parsed.choices[0].message.content;
             if (!content) {
               reject(new Error('Generation service returned no valid content'));
