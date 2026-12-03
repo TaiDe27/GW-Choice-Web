@@ -122,10 +122,13 @@
 
   <!-- 放在各页面之外，开局和选择时都能显示 -->
   <div class="mask cosmos" id="loading-mask" hidden>
-    <p>Your fate is being written…</p>
+    <span class="loading-mark" aria-hidden="true">∞</span>
+    <p class="loading-title" role="status"><span id="loading-title"></span> <span class="loading-count" id="loading-count" aria-hidden="true"></span></p>
+    <p class="loading-phrase" id="loading-phrase" aria-hidden="true"></p>
   </div>
 
   <script src="config.js"></script>
+  <script src="phrases.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

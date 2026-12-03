@@ -1,6 +1,9 @@
 // app.js
 const PAYWALL_NODE_INDEX = 11; // 前 10 次选择免费，需与后端一致
 
+const COUNTDOWN_SECONDS = 18;
+const PHRASE_SECONDS = 2;
+
 const state = {
   idToken: null,
   lifeState: null,
@@ -17,6 +20,9 @@ const el = {
   introTip: document.getElementById('intro-tip'),
   continueBtn: document.getElementById('continue-btn'),
   loadingMask: document.getElementById('loading-mask'),
+  loadingTitle: document.getElementById('loading-title'),
+  loadingCount: document.getElementById('loading-count'),
+  loadingPhrase: document.getElementById('loading-phrase'),
   lifeTip: document.getElementById('life-tip'),
   universeId: document.getElementById('universe-id'),
   nodeIndex: document.getElementById('node-index'),
@@ -48,6 +54,57 @@ function api(path, options) {
     opts.headers.Authorization = 'Bearer ' + state.idToken;
   }
   return fetch(window.APP_CONFIG.API_BASE_URL + path, opts).then(res => res.json());
+}
+
+// ---- 等待页 ----
+let loadingTimer = null;
+let phraseQueue = [];
+
+// 洗牌后依次取用，一轮 100 条内不重复
+function nextPhrase() {
+  if (!phraseQueue.length) {
+    phraseQueue = window.LOADING_PHRASES.slice();
+    for (let i = phraseQueue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [phraseQueue[i], phraseQueue[j]] = [phraseQueue[j], phraseQueue[i]];
+    }
+  }
+  return phraseQueue.pop();
+}
+
+function showPhrase(text, keep) {
+  el.loadingPhrase.textContent = text;
+  el.loadingPhrase.classList.remove('fade');
+  void el.loadingPhrase.offsetWidth; // 重新触发淡入动画
+  if (!keep) el.loadingPhrase.classList.add('fade');
+}
+
+// generating 为 true 时显示倒计时和轮换文案；读取存档时只显示标题
+function showLoading(generating) {
+  clearInterval(loadingTimer);
+  el.loadingTitle.textContent = generating ? 'Your fate is being written…' : 'Finding your life…';
+  el.loadingCount.textContent = generating ? COUNTDOWN_SECONDS : '';
+  el.loadingPhrase.textContent = '';
+  el.loadingMask.hidden = false;
+  if (!generating) return;
+
+  showPhrase(nextPhrase());
+  let elapsed = 0;
+  loadingTimer = setInterval(() => {
+    elapsed += 1;
+    const left = COUNTDOWN_SECONDS - elapsed;
+    el.loadingCount.textContent = left > 0 ? left : '';
+    if (left === 0) {
+      showPhrase('This life is taking a little longer.', true);
+    } else if (left > 0 && elapsed % PHRASE_SECONDS === 0) {
+      showPhrase(nextPhrase());
+    }
+  }, 1000);
+}
+
+function hideLoading() {
+  clearInterval(loadingTimer);
+  el.loadingMask.hidden = true;
 }
 
 // Google Identity Services 登录成功的回调（在 index.html 里通过 data-callback 绑定）
@@ -82,7 +139,7 @@ function showWelcomeTip(msg) {
 }
 
 function checkArchive() {
-  el.loadingMask.hidden = false;
+  showLoading(false);
   api('/archive', { method: 'GET' })
     .then(result => {
       if (result.ok && result.exists && result.archive) {
@@ -99,7 +156,7 @@ function checkArchive() {
       showWelcomeTip('Failed to load archive: ' + err.message);
     })
     .finally(() => {
-      el.loadingMask.hidden = true;
+      hideLoading();
     });
 }
 
@@ -125,7 +182,7 @@ el.continueBtn.addEventListener('click', () => {
   state.loading = true;
   el.continueBtn.hidden = true;
   showIntroTip('');
-  el.loadingMask.hidden = false;
+  showLoading(true);
 
   api('/start', { method: 'POST' })
     .then(result => {
@@ -144,7 +201,7 @@ el.continueBtn.addEventListener('click', () => {
       showIntroTip(err.message || 'Connection error, please try again');
     })
     .finally(() => {
-      el.loadingMask.hidden = true;
+      hideLoading();
       state.loading = false;
     });
 });
@@ -194,12 +251,12 @@ function setChoicesDisabled(disabled) {
 function requestNextNode(key) {
   state.loading = true;
   state.pendingKey = key;
-  el.loadingMask.hidden = false;
+  showLoading(true);
   el.lifeTip.hidden = true;
   setChoicesDisabled(true);
 
   const finish = () => {
-    el.loadingMask.hidden = true;
+    hideLoading();
     setChoicesDisabled(false);
   };
 

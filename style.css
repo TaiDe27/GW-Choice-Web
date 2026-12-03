@@ -374,11 +374,59 @@ body {
   position: fixed;
   inset: 0;
   z-index: 20;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  text-align: center;
+  padding: 24px;
   font-family: var(--serif);
   font-style: italic;
-  font-size: 20px;
+}
+
+.mask p {
+  margin: 0;
+}
+
+.loading-mark {
+  font-style: normal;
+  font-size: 80px;
+  line-height: 1;
+  margin-bottom: 28px;
+  text-shadow: 0 0 18px rgba(190, 205, 255, 0.55), 0 0 48px rgba(217, 197, 143, 0.3);
+  animation: breathe 4s ease-in-out infinite;
+}
+
+.loading-title {
+  font-size: 22px;
+}
+
+.loading-count {
+  display: inline-block;
+  min-width: 2ch;
+  font-style: normal;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--gold);
+}
+
+.loading-count:empty {
+  display: none;
+}
+
+.mask .loading-phrase {
+  min-height: 3.2em;
+  margin-top: 18px;
+  font-size: 18px;
+  color: rgba(233, 237, 247, 0.68);
+}
+
+.loading-phrase.fade {
+  animation: phrase 2s ease both;
+}
+
+@keyframes phrase {
+  0% { opacity: 0; }
+  20%, 85% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 /* 同上：用 :not([hidden]) 代替直接写 display:flex，避免覆盖 hidden 属性的隐藏效果 */
