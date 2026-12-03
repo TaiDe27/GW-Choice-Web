@@ -1,7 +1,7 @@
 // app.js
 const PAYWALL_NODE_INDEX = 11; // 前 10 次选择免费，需与后端一致
 
-const COUNTDOWN_SECONDS = 18;
+const COUNTDOWN_SECONDS = 16;
 const PHRASE_SECONDS = 2;
 
 const state = {
