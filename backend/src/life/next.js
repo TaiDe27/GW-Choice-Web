@@ -2,7 +2,7 @@
 // 浏览器只传“当前节点号 + 选 A 还是 B”，对话历史和节点号都以服务器记录为准
 const { GetCommand } = require('@aws-sdk/lib-dynamodb');
 const { FIRST_PROMPT, generateNode, summarize } = require('./engine');
-const { ddb, failBody, readBody, withUser, loadLife, saveLife, publicLife } = require('./common');
+const { ddb, failBody, readBody, loadLife, saveLife, publicLife } = require('./common');
 
 // 前 26 个节点发完整对话；在第 26 个节点做选择时生成摘要，之后只发摘要和最近的节点
 const FULL_HISTORY_LIMIT = 26;
@@ -82,4 +82,3 @@ async function nextNode(userId, apiEvent, onDelta) {
 }
 
 exports.nextNode = nextNode;
-exports.handler = withUser(nextNode);

@@ -1,6 +1,6 @@
 // backend/src/life/start.js
 const { FIRST_PROMPT, generateNode } = require('./engine');
-const { withUser, loadLife, saveLife, publicLife } = require('./common');
+const { loadLife, saveLife, publicLife } = require('./common');
 
 // onDelta 不为空时，模型生成的文字边生成边交给它（流式接口）
 async function startLife(userId, apiEvent, onDelta) {
@@ -24,4 +24,3 @@ async function startLife(userId, apiEvent, onDelta) {
 }
 
 exports.startLife = startLife;
-exports.handler = withUser(startLife);

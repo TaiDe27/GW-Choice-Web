@@ -14,7 +14,7 @@
 
 backend/             AWS SAM 后端
   template.yaml       SAM 模板（Lambda + API Gateway + DynamoDB）
-  src/life/           start.js 开局 / next.js 下一节点 / archive.js 读取进度（人生状态只由服务器保存）
+  src/life/           stream.js 开局与下一节点的流式接口（start.js / next.js）/ archive.js 读取进度（人生状态只由服务器保存）
 ```
 
 ## 一、准备账号与密钥（这些只能你自己完成）
