@@ -1,7 +1,7 @@
 // app.js
 const PAYWALL_NODE_INDEX = 11; // 前 10 次选择免费，需与后端一致
 
-const COUNTDOWN_SECONDS = 16;
+const COUNTDOWN_SECONDS = 5; // 流式输出时文字约 3 秒开始出现，等待页随之关闭
 const PHRASE_SECONDS = 2;
 
 const state = {
@@ -41,6 +41,68 @@ function api(path, options) {
     opts.headers.Authorization = 'Bearer ' + state.idToken;
   }
   return fetch(window.APP_CONFIG.API_BASE_URL + path, opts).then(res => res.json());
+}
+
+// 开局 / 下一节点走流式接口：逐行读取 JSON，{ delta } 是模型新生成的文字，其他行是最终结果
+function streamApi(path, body, onDelta) {
+  return fetch(window.APP_CONFIG.LIFE_STREAM_URL + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.idToken },
+    body: JSON.stringify(body || {})
+  }).then(async res => {
+    if (!res.ok) {
+      throw new Error('Connection error (HTTP ' + res.status + '), please try again');
+    }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    let result = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let end;
+      while ((end = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 1);
+        if (!line) continue;
+        const data = JSON.parse(line);
+        if ('delta' in data) {
+          onDelta(data.delta);
+        } else {
+          result = data;
+        }
+      }
+    }
+    if (!result) {
+      throw new Error('Connection lost, please try again');
+    }
+    return result;
+  });
+}
+
+// 生成中的文字：第一段到达时关掉等待页并调用 onFirst，之后每帧最多渲染一次；结束或出错时先 stop()
+function liveText(onFirst) {
+  let text = '';
+  let frame = 0;
+  return {
+    onDelta(delta) {
+      if (!text) {
+        hideLoading();
+        onFirst();
+      }
+      text += delta;
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          el.nodeText.innerHTML = renderMarkdown(text);
+        });
+      }
+    },
+    stop() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+  };
 }
 
 // ---- 等待页 ----
@@ -171,24 +233,35 @@ el.continueBtn.addEventListener('click', () => {
   showIntroTip('');
   showLoading(true);
 
-  api('/start', { method: 'POST' })
+  const live = liveText(() => {
+    showLifeScreen();
+    setChoicesDisabled(true);
+    window.scrollTo(0, 0);
+  });
+  streamApi('/start', {}, live.onDelta)
     .then(result => {
+      live.stop();
       if (!result.ok) {
         throw new Error(result.message || 'Birth failed, please try again');
       }
 
       state.lifeState = result.life;
-      el.continueBtn.hidden = false;
       showLifeScreen();
-      renderState(state.lifeState);
+      renderState(state.lifeState, false);
     })
     .catch(err => {
+      live.stop();
       console.error(err);
-      el.continueBtn.hidden = false;
+      // 生成到一半出错时没有保存任何进度，回到开局页
+      el.lifeScreen.hidden = true;
+      el.nodeText.innerHTML = '';
+      showIntroScreen();
       showIntroTip(err.message || 'Connection error, please try again');
     })
     .finally(() => {
       hideLoading();
+      setChoicesDisabled(false);
+      el.continueBtn.hidden = false;
       state.loading = false;
     });
 });
@@ -262,10 +335,11 @@ function renderMarkdown(text) {
   return html.join('');
 }
 
-function renderState(life) {
+// scrollTop 为 false 时保持当前滚动位置（流式生成结束时用户可能正在往下读）
+function renderState(life, scrollTop) {
   el.nodeText.innerHTML = renderMarkdown(life.text);
   el.lifeTip.hidden = true;
-  window.scrollTo(0, 0); // Scroll back to the top after rendering a new node
+  if (scrollTop !== false) window.scrollTo(0, 0); // Scroll back to the top after rendering a new node
 }
 
 function setChoicesDisabled(disabled) {
@@ -285,9 +359,15 @@ function requestNextNode(key) {
     setChoicesDisabled(false);
   };
 
+  const live = liveText(() => {
+    el.lifeTip.hidden = true;
+    window.scrollTo(0, 0);
+  });
+
   // 只传当前节点号和选项，剧情历史由服务器保存
-  api('/next', { method: 'POST', body: JSON.stringify({ nodeIndex: state.lifeState.nodeIndex, choiceKey: key }) })
+  streamApi('/next', { nodeIndex: state.lifeState.nodeIndex, choiceKey: key }, live.onDelta)
     .then(result => {
+      live.stop();
       if (result.code === 'PAYMENT_REQUIRED') {
         state.owned = false;
         finish();
@@ -307,11 +387,14 @@ function requestNextNode(key) {
 
       state.lifeState = result.life;
       finish();
-      renderState(state.lifeState);
+      renderState(state.lifeState, false);
     })
     .catch(err => {
+      live.stop();
       console.error(err);
       finish();
+      // 生成到一半出错时进度没有推进，恢复显示当前节点
+      renderState(state.lifeState);
       showLifeTip(err.message || 'Connection error, please try again');
     })
     .finally(() => {

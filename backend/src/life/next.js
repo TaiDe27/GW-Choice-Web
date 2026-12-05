@@ -2,7 +2,7 @@
 // 浏览器只传“当前节点号 + 选 A 还是 B”，对话历史和节点号都以服务器记录为准
 const { GetCommand } = require('@aws-sdk/lib-dynamodb');
 const { FIRST_PROMPT, generateNode, summarize } = require('./engine');
-const { ddb, respond, fail, withUser, loadLife, saveLife, publicLife } = require('./common');
+const { ddb, failBody, readBody, withUser, loadLife, saveLife, publicLife } = require('./common');
 
 // 前 26 个节点发完整对话；在第 26 个节点做选择时生成摘要，之后只发摘要和最近的节点
 const FULL_HISTORY_LIMIT = 26;
@@ -40,19 +40,20 @@ function summaryRequest(life, choiceKey) {
   });
 }
 
-exports.handler = withUser(async (userId, apiEvent) => {
-  const { choiceKey, nodeIndex } = JSON.parse(apiEvent.body || '{}');
+// onDelta 不为空时，模型生成的文字边生成边交给它（流式接口）
+async function nextNode(userId, apiEvent, onDelta) {
+  const { choiceKey, nodeIndex } = readBody(apiEvent);
   if (choiceKey !== 'A' && choiceKey !== 'B') {
-    return fail('BAD_REQUEST', 'Please refresh the page and try again.');
+    return failBody('BAD_REQUEST', 'Please refresh the page and try again.');
   }
 
   const life = await loadLife(userId);
   if (!life) {
-    return fail('NO_PROGRESS', 'No saved life was found. Please refresh the page and try again.');
+    return failBody('NO_PROGRESS', 'No saved life was found. Please refresh the page and try again.');
   }
   // 页面显示的节点和服务器不一致（例如开了两个标签页），不能把选择套到别的节点上
   if (nodeIndex !== life.nodeIndex) {
-    return fail('STALE', 'Your story has moved on. Please choose again.', { life: publicLife(life) });
+    return failBody('STALE', 'Your story has moved on. Please choose again.', { life: publicLife(life) });
   }
 
   if (life.nodeIndex >= PAYWALL_NODE_INDEX) {
@@ -60,13 +61,13 @@ exports.handler = withUser(async (userId, apiEvent) => {
       new GetCommand({ TableName: ENTITLEMENT_TABLE_NAME, Key: { userId, productId: 'fate-token' } })
     );
     if (!res.Item) {
-      return fail('PAYMENT_REQUIRED', 'Unlock is required to continue this life.');
+      return failBody('PAYMENT_REQUIRED', 'Unlock is required to continue this life.');
     }
   }
 
   const choice = { role: 'user', content: choiceKey };
   const [text, summary] = await Promise.all([
-    generateNode(userId, contextMessages(life).concat(choice)),
+    generateNode(userId, contextMessages(life).concat(choice), onDelta),
     summaryRequest(life, choiceKey)
   ]);
   const reply = { role: 'assistant', content: text };
@@ -77,5 +78,8 @@ exports.handler = withUser(async (userId, apiEvent) => {
     : Object.assign({}, life, { nodeIndex: life.nodeIndex + 1, messages: life.messages.concat(choice, reply) });
 
   await saveLife(userId, next, life.nodeIndex);
-  return respond({ ok: true, life: publicLife(next) });
-});
+  return { ok: true, life: publicLife(next) };
+}
+
+exports.nextNode = nextNode;
+exports.handler = withUser(nextNode);

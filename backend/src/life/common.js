@@ -16,35 +16,47 @@ function respond(data) {
   return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
 }
 
-function fail(code, message, extra) {
-  return respond(Object.assign({ ok: false, code, message }, extra));
+function failBody(code, message, extra) {
+  return Object.assign({ ok: false, code, message }, extra);
 }
 
-// 校验登录后执行 handler(userId, apiEvent)
-function withUser(handler) {
-  return async apiEvent => {
-    let userId;
-    try {
-      const headers = apiEvent.headers || {};
-      const authHeader = headers.authorization || headers.Authorization || '';
-      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-      const ticket = await googleClient.verifyIdToken({ idToken: token, audience: GOOGLE_CLIENT_ID });
-      userId = ticket.getPayload().sub;
-      if (!userId) throw new Error('Invalid login credential');
-    } catch (err) {
-      return fail('AUTH_REQUIRED', 'Your session has expired. Please refresh the page and sign in again.');
-    }
+function readBody(apiEvent) {
+  const raw = apiEvent.body || '';
+  return JSON.parse((apiEvent.isBase64Encoded ? Buffer.from(raw, 'base64').toString('utf8') : raw) || '{}');
+}
 
-    try {
-      return await handler(userId, apiEvent);
-    } catch (err) {
-      console.error(err);
-      if (err.name === 'ConditionalCheckFailedException') {
-        return fail('CONFLICT', 'Your story has moved on. Please refresh the page.');
-      }
-      return fail('SERVER_ERROR', err.message);
+async function verifyUser(apiEvent) {
+  try {
+    const headers = apiEvent.headers || {};
+    const authHeader = headers.authorization || headers.Authorization || '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    const ticket = await googleClient.verifyIdToken({ idToken: token, audience: GOOGLE_CLIENT_ID });
+    return ticket.getPayload().sub || null;
+  } catch (err) {
+    return null;
+  }
+}
+
+// 校验登录后执行 handler(userId, apiEvent)，返回发给浏览器的结果（出错时转成错误结果）
+async function runForUser(apiEvent, handler) {
+  const userId = await verifyUser(apiEvent);
+  if (!userId) {
+    return failBody('AUTH_REQUIRED', 'Your session has expired. Please refresh the page and sign in again.');
+  }
+  try {
+    return await handler(userId, apiEvent);
+  } catch (err) {
+    console.error(err);
+    if (err.name === 'ConditionalCheckFailedException') {
+      return failBody('CONFLICT', 'Your story has moved on. Please refresh the page.');
     }
-  };
+    return failBody('SERVER_ERROR', err.message);
+  }
+}
+
+// 普通 HTTP API 接口：结果整体作为 JSON 返回
+function withUser(handler) {
+  return async apiEvent => respond(await runForUser(apiEvent, handler));
 }
 
 // life 结构：{ nodeIndex, messages, summary, usingSummary }。messages 是发给模型的对话，最后一条是当前节点原文
@@ -80,4 +92,4 @@ function publicLife(life) {
   return { nodeIndex: life.nodeIndex, text: life.messages[life.messages.length - 1].content };
 }
 
-module.exports = { ddb, respond, fail, withUser, loadLife, saveLife, publicLife };
+module.exports = { ddb, failBody, readBody, runForUser, withUser, loadLife, saveLife, publicLife };

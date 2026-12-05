@@ -137,6 +137,40 @@ Resources:
             Path: /next
             Method: POST
 
+  # 开局 / 下一节点的流式接口：走 Function URL 而不是 HTTP API，没有 30 秒上限，文字边生成边返回。
+  # 地址对外公开，登录由函数内校验 Google ID Token
+  LifeStreamFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/life/
+      Handler: stream.handler
+      Timeout: 120
+      Environment:
+        Variables:
+          OPENROUTER_API_KEY: !Ref OpenRouterApiKey
+          OPENROUTER_MODEL: !Ref OpenRouterModel
+          CHINESE_USER_IDS: !Ref ChineseUserIds
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          STATE_TABLE_NAME: !Ref LifeStateTable
+          ENTITLEMENT_TABLE_NAME: !Ref EntitlementTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LifeStateTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref EntitlementTable
+      FunctionUrlConfig:
+        AuthType: NONE
+        InvokeMode: RESPONSE_STREAM
+        Cors:
+          AllowOrigins:
+            - !Ref AllowedOrigin
+          AllowMethods:
+            - POST
+          AllowHeaders:
+            - content-type
+            - authorization
+          MaxAge: 86400
+
   ArchiveFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -196,3 +230,6 @@ Outputs:
   ApiUrl:
     Description: 前端需要调用的 API 根地址
     Value: !Sub https://${ChoiceHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  LifeStreamUrl:
+    Description: 开局 / 下一节点流式接口的地址（填进前端 config.js 的 LIFE_STREAM_URL，去掉末尾的 /）
+    Value: !GetAtt LifeStreamFunctionUrl.FunctionUrl

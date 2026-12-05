@@ -83,4 +83,5 @@ window.APP_CONFIG = {
 - `OpenRouterApiKey`、`GoogleClientId` 等敏感参数只存在于 SAM 部署参数 / Lambda 环境变量里，不会出现在前端代码或 Git 历史中。
 - 生成规则是 `backend/src/life/engine.js` 里的 `FIRST_PROMPT`（作为对话的第一条消息原文发送），模型参数是同文件的 `NODE_PARAMS`，每次生成节点都会传；改完重新 `sam build && sam deploy`。
 - 每次生成都发送完整对话（提示词、每个节点原文、用户的选择 A/B）；在第 26 个节点做选择时让模型写一份摘要，之后只发提示词、摘要和最近的节点。
+- 开局和下一节点走流式接口（Lambda Function URL，部署输出 `LifeStreamUrl`，填进 `config.js` 的 `LIFE_STREAM_URL`），文字边生成边显示，不受 API Gateway 30 秒上限限制。
 - 模型返回的文本原样按 Markdown 渲染展示。`ChineseUserIds` 里的账号按提示词返回中文，其他账号额外加一条要求全英文的 system 消息。
