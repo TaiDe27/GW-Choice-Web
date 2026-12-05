@@ -22,14 +22,12 @@ function contextMessages(life) {
   ].concat(life.messages);
 }
 
-// 与生成下一节点同时进行；返回 null 表示本次不更新摘要
+// 与生成下一节点同时进行，和生成节点一样以提示词开头；返回 null 表示本次不更新摘要
 function summaryRequest(life, choiceKey) {
   const choiceLine = `用户的选择是：${choiceKey}。`;
   let request = null;
   if (life.usingSummary) {
-    request = summarize(
-      [{ role: 'user', content: SUMMARY_PREFIX + life.summary }].concat(life.messages, { role: 'user', content: choiceLine + UPDATE_RULE })
-    );
+    request = summarize(contextMessages(life).concat({ role: 'user', content: choiceLine + UPDATE_RULE }));
   } else if (life.nodeIndex >= FULL_HISTORY_LIMIT) {
     request = summarize(life.messages.concat({ role: 'user', content: choiceLine + SUMMARY_RULE }));
   }
