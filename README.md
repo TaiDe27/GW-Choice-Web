@@ -20,7 +20,7 @@ backend/             AWS SAM 后端
 ## 一、准备账号与密钥（这些只能你自己完成）
 
 1. **GitHub**：在账号 `Taide27` 下新建一个**公开**仓库 `GW-Choice-Web`，把本目录内容推送上去。
-2. **OpenRouter**：注册 OpenRouter 账号，申请一个 API Key，并确认要用的模型标识（当前为 `openai/gpt-6.1-terra`，关闭推理）。
+2. **OpenRouter**：注册 OpenRouter 账号，申请一个 API Key，并确认要用的模型标识（当前为 `openai/gpt-chat-latest`）。
 3. **Google OAuth**：去 [Google Cloud Console](https://console.cloud.google.com/apis/credentials) 创建一个 OAuth 2.0 客户端 ID：
    - 应用类型选"Web 应用"；
    - "已获授权的 JavaScript 来源"填 `https://gw.starseateam.com`；
@@ -37,11 +37,11 @@ sam deploy --guided
 
 `sam deploy --guided` 过程中会询问几个参数，按提示填入：
 - `OpenRouterApiKey`：你的 OpenRouter API Key（不会写进代码仓库，只存在 Lambda 环境变量里）
-- `OpenRouterModel`：OpenRouter 上的模型标识（当前为 `openai/gpt-6.1-terra`）
+- `OpenRouterModel`：OpenRouter 上的模型标识（默认 `openai/gpt-chat-latest`）
 - `GoogleClientId`：上一步拿到的 Google OAuth Client ID
 - `AllowedOrigin`：保持默认 `https://gw.starseateam.com` 即可
 
-部署完成后，终端会打印一个 `ApiUrl` 输出值（形如 `https://abc123.execute-api.us-east-1.amazonaws.com`），记下它。
+部署完成后，终端会打印一个 `ApiUrl` 输出值（形如 `https://abc123.execute-api.ap-southeast-2.amazonaws.com`），记下它。
 
 ## 三、配置前端
 
@@ -81,4 +81,6 @@ window.APP_CONFIG = {
 ## 后续维护提示
 
 - `OpenRouterApiKey`、`GoogleClientId` 等敏感参数只存在于 SAM 部署参数 / Lambda 环境变量里，不会出现在前端代码或 Git 历史中。
-- 如果要调整生成规则，修改 `backend/src/life/engine.js` 里的 `SYSTEM_PROMPT`，改完重新 `sam build && sam deploy`。
+- 生成规则是 `backend/src/life/engine.js` 里的 `FIRST_PROMPT`（作为对话的第一条消息原文发送），模型参数是同文件的 `NODE_PARAMS`，每次生成节点都会传；改完重新 `sam build && sam deploy`。
+- 每次生成都发送完整对话（提示词、每个节点原文、用户的选择 A/B）；在第 26 个节点做选择时让模型写一份摘要，之后只发提示词、摘要和最近的节点。
+- 模型返回的文本原样按 Markdown 渲染展示。`ChineseUserIds` 里的账号按提示词返回中文，其他账号额外加一条要求全英文的 system 消息。

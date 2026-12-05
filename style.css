@@ -227,44 +227,8 @@ body {
   padding: 18px 16px 30px;
 }
 
-.header {
-  padding-bottom: 8px;
-}
-
-.universe {
-  font-size: 19px;
-  font-weight: 700;
-  color: #111;
-  margin: 0 0 6px;
-}
-
-.title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #222;
-  margin: 0 0 12px;
-}
-
-.meta {
-  margin-bottom: 14px;
-}
-
-.meta-row {
-  display: flex;
-  margin-bottom: 10px;
-  font-size: 14px;
-}
-
-.meta-label,
-.meta-value {
-  color: #333;
-}
-
-.meta-label {
-  flex: 0 0 56px;
-}
-
-.story-box {
+/* 模型返回的节点原文 */
+.node-text {
   background: #fff;
   border-radius: 12px;
   padding: 16px;
@@ -273,36 +237,72 @@ body {
   color: #333;
   margin-bottom: 16px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  overflow-wrap: anywhere;
 }
 
-.resources table {
+.node-text > :first-child {
+  margin-top: 0;
+}
+
+.node-text > :last-child {
+  margin-bottom: 0;
+}
+
+.node-text p,
+.node-text ul,
+.node-text ol,
+.node-text blockquote {
+  margin: 0 0 12px;
+}
+
+.node-text h1,
+.node-text h2,
+.node-text h3,
+.node-text h4,
+.node-text h5,
+.node-text h6 {
+  font-size: 16px;
+  line-height: 1.5;
+  color: #111;
+  margin: 16px 0 8px;
+}
+
+.node-text h1,
+.node-text h2 {
+  font-size: 18px;
+}
+
+.node-text hr {
+  border: none;
+  border-top: 1px solid #eee;
+  margin: 16px 0;
+}
+
+.node-text blockquote {
+  padding-left: 12px;
+  border-left: 3px solid #e4e2de;
+  color: #555;
+}
+
+.node-text table {
   width: 100%;
   border-collapse: collapse;
-  background: #fff;
-  border-radius: 12px;
-  overflow: hidden;
-  margin-bottom: 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
-.resources th,
-.resources td {
+.node-text th,
+.node-text td {
   text-align: left;
-  padding: 10px 12px;
-  font-size: 13px;
+  vertical-align: top;
+  padding: 8px 10px;
   border-bottom: 1px solid #eee;
 }
 
-.resources th {
+.node-text th {
   color: #888;
   font-weight: 500;
-}
-
-.footer {
-  text-align: center;
-  font-size: 11px;
-  color: #aaa;
-  margin-bottom: 20px;
 }
 
 .choices {
@@ -313,6 +313,10 @@ body {
 
 .choice-btn {
   width: 100%;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  color: #24243e;
   background: #fff;
   border-radius: 16px;
   padding: 16px;
@@ -331,43 +335,6 @@ body {
 .choice-btn.disabled {
   opacity: 0.5;
   pointer-events: none;
-}
-
-.choice-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.choice-badge {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #24243e;
-  color: #fff;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.choice-key {
-  font-weight: 700;
-  font-size: 14px;
-  flex: 1;
-}
-
-.choice-arrow {
-  color: #999;
-}
-
-.choice-desc {
-  font-size: 13px;
-  color: #555;
-  margin: 0;
-  line-height: 1.6;
 }
 
 .mask {
@@ -555,15 +522,7 @@ body {
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
   }
 
-  .universe {
-    font-size: 21px;
-  }
-
-  .title {
-    font-size: 19px;
-  }
-
-  .story-box {
+  .node-text {
     font-size: 16px;
     padding: 20px 22px;
   }

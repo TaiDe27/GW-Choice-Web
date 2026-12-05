@@ -24,22 +24,9 @@ const el = {
   loadingCount: document.getElementById('loading-count'),
   loadingPhrase: document.getElementById('loading-phrase'),
   lifeTip: document.getElementById('life-tip'),
-  universeId: document.getElementById('universe-id'),
-  nodeIndex: document.getElementById('node-index'),
-  footerNodeIndex: document.getElementById('footer-node-index'),
-  nodeTitle: document.getElementById('node-title'),
-  metaAge: document.getElementById('meta-age'),
-  metaTime: document.getElementById('meta-time'),
-  metaLocation: document.getElementById('meta-location'),
-  nodeStory: document.getElementById('node-story'),
-  resourcesBody: document.getElementById('resources-body'),
-  cumulativeYears: document.getElementById('cumulative-years'),
+  nodeText: document.getElementById('node-text'),
   choiceA: document.getElementById('choice-a'),
   choiceB: document.getElementById('choice-b'),
-  choiceATitle: document.getElementById('choice-a-title'),
-  choiceADesc: document.getElementById('choice-a-desc'),
-  choiceBTitle: document.getElementById('choice-b-title'),
-  choiceBDesc: document.getElementById('choice-b-desc'),
   paywall: document.getElementById('paywall'),
   paywallClose: document.getElementById('paywall-close'),
   paypalButtonContainer: document.getElementById('paypal-button-container'),
@@ -206,39 +193,77 @@ el.continueBtn.addEventListener('click', () => {
     });
 });
 
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function renderInline(text) {
+  return escapeHtml(text)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+}
+
+const TABLE_ROW = /^\|.*\|$/;
+const TABLE_DIVIDER = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
+const LIST_ITEM = /^([-*+]|\d+[.)])\s+(.*)$/;
+
+function tableCells(line) {
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+}
+
+// 模型原文按 Markdown 渲染：标题、表格、列表、分隔线、引用、粗体/斜体；先转义再加标签，模型输出里的 HTML 不会生效
+function renderMarkdown(text) {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const html = [];
+  let para = [];
+  const flush = () => {
+    if (para.length) html.push('<p>' + para.map(renderInline).join('<br>') + '</p>');
+    para = [];
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    let m;
+    if (!line) {
+      flush();
+    } else if (TABLE_ROW.test(line) && i + 1 < lines.length && TABLE_DIVIDER.test(lines[i + 1].trim())) {
+      flush();
+      const head = tableCells(line);
+      const rows = [];
+      i++;
+      while (i + 1 < lines.length && TABLE_ROW.test(lines[i + 1].trim())) rows.push(tableCells(lines[++i]));
+      html.push(
+        '<table><thead><tr>' +
+          head.map(c => '<th>' + renderInline(c) + '</th>').join('') +
+          '</tr></thead><tbody>' +
+          rows.map(r => '<tr>' + r.map(c => '<td>' + renderInline(c) + '</td>').join('') + '</tr>').join('') +
+          '</tbody></table>'
+      );
+    } else if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      flush();
+      html.push(`<h${m[1].length}>${renderInline(m[2])}</h${m[1].length}>`);
+    } else if (/^(-{3,}|\*{3,}|_{3,}|—{2,})$/.test(line)) {
+      flush();
+      html.push('<hr>');
+    } else if ((m = line.match(/^>\s?(.*)$/))) {
+      flush();
+      html.push('<blockquote>' + renderInline(m[1]) + '</blockquote>');
+    } else if (LIST_ITEM.test(line)) {
+      flush();
+      const tag = /^\d/.test(line) ? 'ol' : 'ul';
+      const items = [line.match(LIST_ITEM)[2]];
+      while (i + 1 < lines.length && LIST_ITEM.test(lines[i + 1].trim())) items.push(lines[++i].trim().match(LIST_ITEM)[2]);
+      html.push(`<${tag}>` + items.map(it => '<li>' + renderInline(it) + '</li>').join('') + `</${tag}>`);
+    } else {
+      para.push(line);
+    }
+  }
+  flush();
+  return html.join('');
+}
+
 function renderState(life) {
-  const node = life.node;
-  el.universeId.textContent = '∞ ' + life.universeId;
-  el.nodeIndex.textContent = node.nodeIndex;
-  el.footerNodeIndex.textContent = node.nodeIndex;
-  el.nodeTitle.textContent = node.title;
-
-  const body = node.age && node.age.body;
-  const mind = node.age && node.age.mind;
-  el.metaAge.textContent = body + ' yrs' + (mind && mind !== body ? ` (mind age ${mind})` : '');
-  el.metaTime.textContent = node.time;
-  el.metaLocation.textContent = node.location;
-  el.nodeStory.textContent = node.story;
-
-  el.resourcesBody.innerHTML = '';
-  (node.resources || []).forEach(r => {
-    const tr = document.createElement('tr');
-    const tdAsset = document.createElement('td');
-    tdAsset.textContent = r.asset;
-    const tdStatus = document.createElement('td');
-    tdStatus.textContent = r.status;
-    tr.appendChild(tdAsset);
-    tr.appendChild(tdStatus);
-    el.resourcesBody.appendChild(tr);
-  });
-
-  el.cumulativeYears.textContent = Math.max(0, (body || 7) - 7);
-
-  el.choiceATitle.textContent = node.choices[0].title;
-  el.choiceADesc.textContent = node.choices[0].desc;
-  el.choiceBTitle.textContent = node.choices[1].title;
-  el.choiceBDesc.textContent = node.choices[1].desc;
-
+  el.nodeText.innerHTML = renderMarkdown(life.text);
   el.lifeTip.hidden = true;
   window.scrollTo(0, 0); // Scroll back to the top after rendering a new node
 }
@@ -301,7 +326,7 @@ function showLifeTip(msg) {
 
 function choose(key) {
   if (state.loading) return;
-  if (state.lifeState.node.nodeIndex < PAYWALL_NODE_INDEX || state.owned) {
+  if (state.lifeState.nodeIndex < PAYWALL_NODE_INDEX || state.owned) {
     requestNextNode(key);
     return;
   }

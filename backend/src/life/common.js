@@ -6,7 +6,6 @@ const { OAuth2Client } = require('google-auth-library');
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const STATE_TABLE_NAME = process.env.STATE_TABLE_NAME;
-const ARCHIVE_TABLE_NAME = process.env.ARCHIVE_TABLE_NAME;
 
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
@@ -48,29 +47,27 @@ function withUser(handler) {
   };
 }
 
-// 返回 { life, stored }；没有任何记录时 life 为 null
-async function loadLife(userId) {
-  const current = await ddb.send(new GetCommand({ TableName: STATE_TABLE_NAME, Key: { userId }, ConsistentRead: true }));
-  if (current.Item) {
-    return { life: current.Item.life, stored: true };
-  }
-
-  // 本次改动之前的人生存在旧存档表里（该表现在只读），下一次推进时写入新表
-  const old = await ddb.send(new GetCommand({ TableName: ARCHIVE_TABLE_NAME, Key: { userId } }));
-  const life = old.Item && old.Item.archive;
-  const valid =
-    life && Number.isInteger(life.nodeIndex) && life.node && Array.isArray(life.node.choices) && life.node.choices.length >= 2;
-  return { life: valid ? life : null, stored: false };
+// life 结构：{ nodeIndex, messages, summary, usingSummary }。messages 是发给模型的对话，最后一条是当前节点原文
+function isValidLife(life) {
+  return !!life && Number.isInteger(life.nodeIndex) && Array.isArray(life.messages) && life.messages.length > 0;
 }
 
-// 条件写入：previousIndex 为 null 表示新建；否则只有节点号没被别的请求推进过才写入
+// 没有记录或是旧格式存档时返回 null
+async function loadLife(userId) {
+  const res = await ddb.send(new GetCommand({ TableName: STATE_TABLE_NAME, Key: { userId }, ConsistentRead: true }));
+  const life = res.Item && res.Item.life;
+  return isValidLife(life) ? life : null;
+}
+
+// 条件写入：previousIndex 为 null 表示新建（允许覆盖旧格式存档）；否则只有节点号没被别的请求推进过才写入
 function saveLife(userId, life, previousIndex) {
   const params = {
     TableName: STATE_TABLE_NAME,
     Item: { userId, nodeIndex: life.nodeIndex, life, updatedAt: Date.now() }
   };
   if (previousIndex === null) {
-    params.ConditionExpression = 'attribute_not_exists(userId)';
+    params.ConditionExpression = 'attribute_not_exists(userId) OR attribute_not_exists(#life.#messages)';
+    params.ExpressionAttributeNames = { '#life': 'life', '#messages': 'messages' };
   } else {
     params.ConditionExpression = 'nodeIndex = :previous';
     params.ExpressionAttributeValues = { ':previous': previousIndex };
@@ -78,9 +75,9 @@ function saveLife(userId, life, previousIndex) {
   return ddb.send(new PutCommand(params));
 }
 
-// 发给浏览器的部分：不含 hiddenState、历史和记忆摘要
+// 发给浏览器的部分：节点号和当前节点原文，不含对话历史和摘要
 function publicLife(life) {
-  return { universeId: life.universeId, nodeIndex: life.nodeIndex, node: life.node };
+  return { nodeIndex: life.nodeIndex, text: life.messages[life.messages.length - 1].content };
 }
 
 module.exports = { ddb, respond, fail, withUser, loadLife, saveLife, publicLife };

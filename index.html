@@ -51,60 +51,12 @@
   <!-- Life screen -->
   <section id="life-screen" class="screen" hidden>
     <div class="life">
-      <div class="header">
-        <p class="universe"><span id="universe-id"></span> · Life Node <span id="node-index"></span></p>
-        <h2 class="title" id="node-title"></h2>
-      </div>
-
-      <div class="meta">
-        <div class="meta-row">
-          <span class="meta-label">Age:</span>
-          <span class="meta-value" id="meta-age"></span>
-        </div>
-        <div class="meta-row">
-          <span class="meta-label">Time:</span>
-          <span class="meta-value" id="meta-time"></span>
-        </div>
-        <div class="meta-row">
-          <span class="meta-label">Location:</span>
-          <span class="meta-value" id="meta-location"></span>
-        </div>
-      </div>
-
-      <div class="story-box">
-        <p id="node-story"></p>
-      </div>
-
-      <div class="resources">
-        <table id="resources-table">
-          <thead>
-            <tr><th>Asset</th><th>Status</th></tr>
-          </thead>
-          <tbody id="resources-body"></tbody>
-        </table>
-      </div>
-
-      <div class="footer">
-        <span>Years lived: <span id="cumulative-years"></span> | Life node: <span id="footer-node-index"></span> | Remaining possibilities: ∞</span>
-      </div>
+      <!-- 模型返回的节点原文，按 Markdown 渲染 -->
+      <div class="node-text" id="node-text"></div>
 
       <div class="choices">
-        <div class="choice-btn" id="choice-a" data-key="A">
-          <div class="choice-top">
-            <span class="choice-badge">A</span>
-            <span class="choice-key" id="choice-a-title"></span>
-            <span class="choice-arrow">›</span>
-          </div>
-          <p class="choice-desc" id="choice-a-desc"></p>
-        </div>
-        <div class="choice-btn" id="choice-b" data-key="B">
-          <div class="choice-top">
-            <span class="choice-badge">B</span>
-            <span class="choice-key" id="choice-b-title"></span>
-            <span class="choice-arrow">›</span>
-          </div>
-          <p class="choice-desc" id="choice-b-desc"></p>
-        </div>
+        <button type="button" class="choice-btn" id="choice-a">A</button>
+        <button type="button" class="choice-btn" id="choice-b">B</button>
       </div>
     </div>
 
