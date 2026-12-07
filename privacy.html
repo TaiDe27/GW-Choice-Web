@@ -22,12 +22,14 @@
     <ul>
       <li><strong>Google account information:</strong> when you sign in, Google gives us a sign-in token that can include your name, email address, and profile picture. We use the token to verify who you are and store only your Google account ID.</li>
       <li><strong>Save data:</strong> your life-node progress, story history, choices, and in-story resources, stored against your Google account ID so you can continue later or on another device.</li>
+      <li><strong>Free trial without signing in:</strong> to let you try the Service before signing in, we store a random guest ID in your browser's local storage and keep your trial progress against it. Guest progress that is not linked to a Google account is deleted automatically after 30 days without activity. When you sign in, your trial progress is moved to your Google account.</li>
+      <li><strong>Trial abuse prevention:</strong> each device and network can use the free trial only once. To enforce this, your browser computes a fingerprint from device characteristics (such as screen size, time zone, language, graphics and font information), and we read your IP address (for IPv6, only the network prefix). We store only one-way keyed hashes of these values, never the fingerprint or IP address itself, and use them for no other purpose. These hashes are kept so the trial cannot be repeated.</li>
       <li><strong>Feedback:</strong> messages you send through the Feedback box, our replies, and the node you were on when you sent them. They are stored in a private GitHub repository under an anonymous ID derived from your Google account ID, not your name or email.</li>
       <li><strong>Purchase records:</strong> if you make a purchase, we store the PayPal order and transaction IDs, amount, currency, and timestamps against your Google account ID so purchases can be restored. We also record orders you start but do not complete, and we send your Google account ID to PayPal as an order reference. We do not collect or store your card number, PayPal password, or other payment credentials — these are handled entirely by PayPal.</li>
     </ul>
 
     <h2>3. How we use this information</h2>
-    <p>Solely to operate the Service: authenticate you, save and restore your progress, restore purchases you have made, and read and reply to your feedback. We do not sell your data or use it for advertising profiling.</p>
+    <p>Solely to operate the Service: authenticate you, run the free trial and prevent it from being repeated, save and restore your progress, restore purchases you have made, and read and reply to your feedback. We do not sell your data or use it for advertising profiling.</p>
 
     <h2>4. Third-party services</h2>
     <ul>

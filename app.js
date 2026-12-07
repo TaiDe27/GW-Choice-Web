@@ -1,11 +1,22 @@
 // app.js
 const PAYWALL_NODE_INDEX = 4; // 前 3 次选择免费，需与后端一致
+const GUEST_NODE_LIMIT = 2; // 访客只能做第 1 次选择，第 2 次选择前要登录，需与后端一致
+const GUEST_KEY = 'gwGuestToken';
 
 const COUNTDOWN_SECONDS = 5; // 流式输出时文字约 3 秒开始出现，等待页随之关闭
 const PHRASE_SECONDS = 2;
 
+function readGuestToken() {
+  try {
+    return localStorage.getItem(GUEST_KEY);
+  } catch (err) {
+    return null;
+  }
+}
+
 const state = {
   idToken: null,
+  guestToken: readGuestToken(), // 访客试玩的身份，登录合并后清除
   lifeState: null,
   loading: false,
   pendingKey: '',
@@ -16,6 +27,14 @@ const state = {
 
 const el = {
   welcomeScreen: document.getElementById('welcome-screen'),
+  beginBtn: document.getElementById('begin-btn'),
+  signinLink: document.getElementById('signin-link'),
+  googleBox: document.getElementById('google-signin-box'),
+  signinModal: document.getElementById('signin-modal'),
+  signinClose: document.getElementById('signin-close'),
+  signinModalBox: document.getElementById('signin-modal-box'),
+  signinTip: document.getElementById('signin-tip'),
+  feedback: document.getElementById('feedback'),
   lifeScreen: document.getElementById('life-screen'),
   welcomeTip: document.getElementById('welcome-tip'),
   introScreen: document.getElementById('intro-screen'),
@@ -50,12 +69,26 @@ const el = {
   storeTip: document.getElementById('store-tip')
 };
 
+function setGuestToken(token) {
+  state.guestToken = token;
+  try {
+    if (token) localStorage.setItem(GUEST_KEY, token);
+    else localStorage.removeItem(GUEST_KEY);
+  } catch (err) {
+    // 无法使用 localStorage 时，只在这次打开页面期间有效
+  }
+}
+
+// 已登录用 Google ID token；否则用访客 token；都没有时不带（访客开局）
+function authHeaders() {
+  if (state.idToken) return { Authorization: 'Bearer ' + state.idToken };
+  if (state.guestToken) return { Authorization: 'Guest ' + state.guestToken };
+  return {};
+}
+
 function api(path, options) {
   const opts = Object.assign({ headers: {} }, options || {});
-  opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers);
-  if (state.idToken) {
-    opts.headers.Authorization = 'Bearer ' + state.idToken;
-  }
+  opts.headers = Object.assign({ 'Content-Type': 'application/json' }, authHeaders(), opts.headers);
   return fetch(window.APP_CONFIG.API_BASE_URL + path, opts).then(res => res.json());
 }
 
@@ -63,7 +96,7 @@ function api(path, options) {
 function streamApi(path, body, onDelta) {
   return fetch(window.APP_CONFIG.LIFE_STREAM_URL + path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.idToken },
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
     body: JSON.stringify(body || {})
   }).then(async res => {
     if (!res.ok) {
@@ -175,14 +208,133 @@ function hideLoading() {
 // Google Identity Services 登录成功的回调（在 index.html 里通过 data-callback 绑定）
 function onGoogleSignIn(response) {
   state.idToken = response.credential;
-  document.getElementById('google-signin-box').hidden = true;
+  el.googleBox.hidden = true;
+  el.beginBtn.hidden = true;
+  el.signinLink.hidden = true;
   showWelcomeTip('');
-  checkArchive();
+  el.feedback.hidden = false;
+  // 有访客试玩时先把它转到账号下；否则读取账号的存档
+  if (state.guestToken) claimGuest();
+  else checkArchive();
   // 余额只用于显示和提前判断是否弹收费框，失败不影响进入故事
   fetchAccount().catch(err => console.error(err));
   loadFeedback();
 }
+
+function flashCenterToast(msg) {
+  showCenterToast(msg);
+  setTimeout(() => {
+    if (el.centerToast.textContent === msg) showCenterToast('');
+  }, 3000);
+}
+
+// 登录后合并访客试玩：账号下已有人生时保留原来的，丢掉访客这段
+function claimGuest() {
+  showLoading(false);
+  streamApi('/claim', { guestToken: state.guestToken }, () => {})
+    .then(result => {
+      hideLoading();
+      if (!result.ok) throw new Error(result.message || 'Could not save your life, please try again.');
+      setGuestToken(null);
+      el.signinModal.hidden = true;
+      if (!result.life) {
+        checkArchive();
+        return;
+      }
+      state.lifeState = result.life;
+      showLifeScreen();
+      renderState(state.lifeState);
+      const key = state.pendingKey;
+      state.pendingKey = '';
+      if (result.kept === 'account') {
+        flashCenterToast('Welcome back — continuing your saved life.');
+      } else if (key) {
+        choose(key); // 继续登录前点的选项
+      }
+    })
+    .catch(err => {
+      hideLoading();
+      console.error(err);
+      if (!el.signinModal.hidden) showSigninTip(err.message);
+      else showWelcomeTip(err.message);
+    });
+}
+
+// 打开页面时，有访客 token 就接着访客的人生；档案已过期或 token 无效时清除
+function resumeGuest() {
+  if (!state.guestToken) return;
+  showLoading(false);
+  api('/archive', { method: 'GET' })
+    .then(result => {
+      if (result.ok && result.exists && result.archive) {
+        state.lifeState = result.archive;
+        showLifeScreen();
+        renderState(state.lifeState);
+      } else if (result.code === 'AUTH_REQUIRED' || result.ok) {
+        setGuestToken(null);
+      }
+    })
+    .catch(err => console.error(err))
+    .finally(() => hideLoading());
+}
+
+function showSigninTip(msg) {
+  el.signinTip.textContent = msg;
+  el.signinTip.hidden = !msg;
+}
+
+function openSignin(key) {
+  state.pendingKey = key || '';
+  showSigninTip('');
+  el.signinModal.hidden = false;
+  drawGoogleButton(el.signinModalBox);
+}
+
+el.signinClose.addEventListener('click', () => {
+  el.signinModal.hidden = true;
+});
+
+// 已试玩过的设备或网络：只能登录后开始
+function showTrialUsed(msg) {
+  el.welcomeScreen.hidden = false;
+  el.introScreen.hidden = true;
+  el.beginBtn.hidden = true;
+  el.signinLink.hidden = true;
+  showGoogleBox();
+  showWelcomeTip(msg || 'You have already tried GW: Choice on this device or network. Sign in to begin.');
+}
+
+el.signinLink.addEventListener('click', () => {
+  el.signinLink.hidden = true;
+  showGoogleBox();
+});
+
+el.beginBtn.addEventListener('click', () => {
+  if (state.loading) return;
+  state.loading = true;
+  showWelcomeTip('');
+  showCenterToast('One moment…');
+  window
+    .getFingerprint()
+    .then(fingerprint => streamApi('/trial', { fingerprint }, () => {}))
+    .then(result => {
+      if (result.ok && result.eligible) showIntroScreen();
+      else showTrialUsed(result.message);
+    })
+    .catch(err => {
+      console.error(err);
+      showWelcomeTip(err.message || 'Connection error, please try again');
+    })
+    .finally(() => {
+      showCenterToast('');
+      state.loading = false;
+    });
+});
 window.onGoogleSignIn = onGoogleSignIn;
+
+// Google 登录按钮在容器显示出来之后再画，隐藏时画出的按钮宽度可能为 0
+let googleReady = false;
+const googleQueue = [];
 
 function renderGoogleButton() {
   if (!window.google || !window.google.accounts) {
@@ -193,12 +345,23 @@ function renderGoogleButton() {
     client_id: window.APP_CONFIG.GOOGLE_CLIENT_ID,
     callback: onGoogleSignIn
   });
-  window.google.accounts.id.renderButton(document.getElementById('google-signin-box'), {
-    theme: 'outline',
-    size: 'large',
-    shape: 'pill',
-    locale: 'en'
-  });
+  googleReady = true;
+  googleQueue.splice(0).forEach(drawGoogleButton);
+}
+
+function drawGoogleButton(box) {
+  if (box.dataset.rendered) return;
+  if (!googleReady) {
+    googleQueue.push(box);
+    return;
+  }
+  box.dataset.rendered = '1';
+  window.google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', shape: 'pill', locale: 'en' });
+}
+
+function showGoogleBox() {
+  el.googleBox.hidden = false;
+  drawGoogleButton(el.googleBox);
 }
 
 function showWelcomeTip(msg) {
@@ -220,7 +383,7 @@ function checkArchive() {
     })
     .catch(err => {
       console.error(err);
-      document.getElementById('google-signin-box').hidden = false;
+      showGoogleBox();
       showWelcomeTip('Failed to load archive: ' + err.message);
     })
     .finally(() => {
@@ -257,12 +420,23 @@ el.continueBtn.addEventListener('click', () => {
     setChoicesDisabled(true);
     window.scrollTo(0, 0);
   });
-  streamApi('/start', {}, live.onDelta)
+  // 没登录也没有访客身份时是访客开局，要带上指纹
+  const guestStart = !state.idToken && !state.guestToken;
+  Promise.resolve(guestStart ? window.getFingerprint() : null)
+    .then(fingerprint => streamApi('/start', guestStart ? { fingerprint } : {}, live.onDelta))
     .then(result => {
       live.stop();
+      if (result.code === 'TRIAL_USED') {
+        el.lifeScreen.hidden = true;
+        el.nodeText.innerHTML = '';
+        if (!state.idToken) setGuestToken(null);
+        showTrialUsed(result.message);
+        return;
+      }
       if (!result.ok) {
         throw new Error(result.message || 'Birth failed, please try again');
       }
+      if (result.guestToken) setGuestToken(result.guestToken);
 
       state.lifeState = result.life;
       showLifeScreen();
@@ -389,6 +563,11 @@ function requestNextNode(key) {
   streamApi('/next', { nodeIndex: state.lifeState.nodeIndex, choiceKey: key }, live.onDelta)
     .then(result => {
       live.stop();
+      if (result.code === 'SIGN_IN_REQUIRED') {
+        finish();
+        openSignin(key);
+        return;
+      }
       if (result.code === 'PAYMENT_REQUIRED') {
         if (state.account) state.account.credits = 0;
         finish();
@@ -438,6 +617,10 @@ function showCenterToast(msg) {
 
 function choose(key) {
   if (state.loading) return;
+  if (!state.idToken && state.lifeState.nodeIndex >= GUEST_NODE_LIMIT) {
+    openSignin(key);
+    return;
+  }
   if (state.lifeState.nodeIndex < PAYWALL_NODE_INDEX || (state.account && state.account.credits > 0)) {
     requestNextNode(key);
     return;
@@ -788,6 +971,7 @@ function renderFeedback(messages) {
 }
 
 function loadFeedback() {
+  if (!state.idToken) return; // 访客看不到意见框
   api('/feedback', { method: 'GET' })
     .then(result => {
       if (result.ok) renderFeedback(result.messages);
@@ -831,3 +1015,4 @@ el.feedbackSend.addEventListener('click', () => {
 });
 
 renderGoogleButton();
+resumeGuest();

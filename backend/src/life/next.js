@@ -1,12 +1,14 @@
 // backend/src/life/next.js
 // 浏览器只传“当前节点号 + 选 A 还是 B”，对话历史和节点号都以服务器记录为准
 const { FIRST_PROMPT, generateNode, summarize } = require('./engine');
-const { failBody, readBody, loadLife, saveLife, loadCredits, publicLife } = require('./common');
+const { failBody, readBody, isGuest, loadLife, saveLife, loadCredits, publicLife } = require('./common');
 
 // 前 26 个节点发完整对话；在第 26 个节点做选择时生成摘要，之后只发摘要和最近的节点
 const FULL_HISTORY_LIMIT = 26;
 // 前 3 次选择免费；从第 4 个节点做选择起，每生成 1 个节点扣 1 个节点余额
 const PAYWALL_NODE_INDEX = 4;
+// 访客只能做第 1 次选择；从第 2 个节点做选择起要先登录保存人生
+const GUEST_NODE_LIMIT = 2;
 
 const SUMMARY_PREFIX = '此前人生的摘要：';
 const SUMMARY_RULE = '请用不超过150字概括主角目前为止的人生关键事件、性格弧光与关键伏笔，供以后省略完整历史时仍能保持人物连贯性。只输出摘要本身。';
@@ -50,6 +52,10 @@ async function nextNode(userId, apiEvent, onDelta) {
   // 页面显示的节点和服务器不一致（例如开了两个标签页），不能把选择套到别的节点上
   if (nodeIndex !== life.nodeIndex) {
     return failBody('STALE', 'Your story has moved on. Please choose again.', { life: publicLife(life) });
+  }
+
+  if (isGuest(userId) && life.nodeIndex >= GUEST_NODE_LIMIT) {
+    return failBody('SIGN_IN_REQUIRED', 'Sign in to save your life and keep going.');
   }
 
   // 先查余额，避免余额不足时白白生成；真正扣减在保存时和进度一起完成

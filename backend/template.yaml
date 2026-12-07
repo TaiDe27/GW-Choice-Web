@@ -48,6 +48,11 @@ Parameters:
     Type: String
     Default: ''
     Description: Yearly 自动续费套餐的 PayPal 计划 ID
+  GuestSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: 访客 token 签名和试玩记录（指纹 / IP）哈希用的随机密钥。留空则不开放访客试玩。更换后已有访客 token 失效、试玩记录无法再匹配
   GithubFeedbackToken:
     Type: String
     NoEcho: true
@@ -68,7 +73,7 @@ Globals:
         ALLOWED_ORIGIN: !Ref AllowedOrigin
 
 Resources:
-  # 人生状态（节点号、发给模型的对话、摘要），只由服务器写入
+  # 人生状态（节点号、发给模型的对话、摘要），只由服务器写入。访客档案带 expiresAt，30 天没活动自动删除
   LifeStateTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -78,6 +83,21 @@ Resources:
           AttributeType: S
       KeySchema:
         - AttributeName: userId
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  # 访客试玩记录：浏览器指纹和 IP 的 HMAC 哈希，终身只能试玩一次
+  TrialTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: key
           KeyType: HASH
 
   EntitlementTable:
@@ -137,12 +157,16 @@ Resources:
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           STATE_TABLE_NAME: !Ref LifeStateTable
           ENTITLEMENT_TABLE_NAME: !Ref EntitlementTable
+          TRIAL_TABLE_NAME: !Ref TrialTable
+          GUEST_SECRET: !Ref GuestSecret
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref LifeStateTable
         # 生成节点时扣减节点余额
         - DynamoDBCrudPolicy:
             TableName: !Ref EntitlementTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TrialTable
       FunctionUrlConfig:
         AuthType: NONE
         InvokeMode: RESPONSE_STREAM
@@ -165,6 +189,7 @@ Resources:
         Variables:
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           STATE_TABLE_NAME: !Ref LifeStateTable
+          GUEST_SECRET: !Ref GuestSecret
       Policies:
         - DynamoDBReadPolicy:
             TableName: !Ref LifeStateTable

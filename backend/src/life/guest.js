@@ -1,0 +1,104 @@
+// backend/src/life/guest.js
+// 访客试玩：不登录就能开局，第 2 次选择时要求 Google 登录，登录后把访客的人生转到账号下。
+// 每个浏览器指纹、每个 IP 终身只能试玩一次；只保存它们的 HMAC 哈希，无法还原出原始值
+const crypto = require('crypto');
+const { DeleteCommand, GetCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
+const { FIRST_PROMPT, generateNode } = require('./engine');
+const {
+  ddb,
+  STATE_TABLE_NAME,
+  GUEST_PREFIX,
+  failBody,
+  readBody,
+  hmac,
+  signGuest,
+  verifyGuest,
+  isGuest,
+  lifePut,
+  loadLife,
+  publicLife
+} = require('./common');
+
+const TRIAL_TABLE_NAME = process.env.TRIAL_TABLE_NAME;
+const FINGERPRINT = /^[0-9a-f]{64}$/;
+
+const TRIAL_USED = 'You have already tried GW: Choice on this device or network. Sign in to begin.';
+
+// IPv4 按完整地址；IPv6 同一网络会频繁换地址，按前 64 位（同一网段）
+function networkOf(ip) {
+  if (!ip) return '';
+  if (!ip.includes(':')) return ip;
+  if (ip.includes('.')) return ip.slice(ip.lastIndexOf(':') + 1); // ::ffff:1.2.3.4
+  const [head, tail] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const full = tail === undefined ? left : left.concat(Array(8 - left.length - right.length).fill('0'), right);
+  return full.slice(0, 4).map(part => parseInt(part || '0', 16).toString(16)).join(':') + '::/64';
+}
+
+// 返回这次试玩要记录的两个键；指纹缺失或格式不对时返回 null（只能登录后再玩）
+function trialKeys(apiEvent, fingerprint) {
+  const ip = networkOf(((apiEvent.requestContext || {}).http || {}).sourceIp);
+  if (!ip || typeof fingerprint !== 'string' || !FINGERPRINT.test(fingerprint)) return null;
+  return ['ip#' + hmac('ip', ip), 'fp#' + hmac('fp', fingerprint)];
+}
+
+async function trialUsed(keys) {
+  const found = await Promise.all(
+    keys.map(key => ddb.send(new GetCommand({ TableName: TRIAL_TABLE_NAME, Key: { key }, ConsistentRead: true })))
+  );
+  return found.some(res => !!res.Item);
+}
+
+// 点 Begin 时预先检查，不记录
+async function checkTrial(apiEvent) {
+  const keys = trialKeys(apiEvent, readBody(apiEvent).fingerprint);
+  const eligible = !!keys && !!process.env.GUEST_SECRET && !(await trialUsed(keys));
+  return eligible ? { ok: true, eligible } : failBody('TRIAL_USED', TRIAL_USED);
+}
+
+// 访客开局：生成成功后，在同一个事务里记下指纹和 IP 并保存人生；生成失败不消耗试玩机会
+async function startGuest(apiEvent, onDelta) {
+  const keys = trialKeys(apiEvent, readBody(apiEvent).fingerprint);
+  if (!keys || !process.env.GUEST_SECRET || (await trialUsed(keys))) return failBody('TRIAL_USED', TRIAL_USED);
+
+  const guestId = crypto.randomUUID();
+  const userId = GUEST_PREFIX + guestId;
+  const messages = [{ role: 'user', content: FIRST_PROMPT }];
+  const text = await generateNode(userId, messages, onDelta);
+  const life = { nodeIndex: 1, messages: messages.concat({ role: 'assistant', content: text }), summary: '', usingSummary: false };
+
+  const createdAt = Date.now();
+  try {
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: keys
+          .map(key => ({ Put: { TableName: TRIAL_TABLE_NAME, Item: { key, createdAt }, ConditionExpression: 'attribute_not_exists(#k)', ExpressionAttributeNames: { '#k': 'key' } } }))
+          .concat({ Put: lifePut(userId, life, null) })
+      })
+    );
+  } catch (err) {
+    if (err.name === 'TransactionCanceledException') return failBody('TRIAL_USED', TRIAL_USED); // 同时有另一个请求用掉了试玩
+    throw err;
+  }
+  return { ok: true, life: publicLife(life), guestToken: signGuest(guestId) };
+}
+
+// 登录后合并：账号下没有人生时，把访客的人生转过来；已有人生时保留账号原来的。访客档案都会删除
+async function claimGuest(userId, apiEvent) {
+  if (isGuest(userId)) return failBody('AUTH_REQUIRED', 'Please sign in with Google.');
+  const guestId = verifyGuest(readBody(apiEvent).guestToken);
+  const guestUserId = guestId && GUEST_PREFIX + guestId;
+  const [guestLife, own] = await Promise.all([guestUserId ? loadLife(guestUserId) : null, loadLife(userId)]);
+
+  const removeGuest = { Delete: { TableName: STATE_TABLE_NAME, Key: { userId: guestUserId } } };
+  if (guestLife && !own) {
+    await ddb.send(new TransactWriteCommand({ TransactItems: [{ Put: lifePut(userId, guestLife, null) }, removeGuest] }));
+  } else if (guestLife) {
+    await ddb.send(new DeleteCommand(removeGuest.Delete));
+  }
+  const life = own || guestLife;
+  return { ok: true, kept: own ? 'account' : guestLife ? 'guest' : 'none', life: life ? publicLife(life) : null };
+}
+
+module.exports = { networkOf, checkTrial, startGuest, claimGuest };

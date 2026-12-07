@@ -24,7 +24,10 @@
       <p class="brand-sub">Somewhere among countless parallel universes, a version of you is about to open its eyes.</p>
     </div>
 
-    <div id="google-signin-box" class="signin-box"></div>
+    <!-- 新访客直接试玩；老用户或已试玩过的设备用 Google 登录 -->
+    <button type="button" id="begin-btn" class="continue-btn begin-btn">Begin</button>
+    <button type="button" id="signin-link" class="signin-link">Already have a life? Sign in</button>
+    <div id="google-signin-box" class="signin-box" hidden></div>
 
     <p id="welcome-tip" class="tip" hidden></p>
 
@@ -35,7 +38,7 @@
     </div>
   </section>
 
-  <!-- Intro screen: shown after sign-in when there is no saved life -->
+  <!-- Intro screen: shown before the first node (guest trial or signed in without a saved life) -->
   <section id="intro-screen" class="screen cosmos" hidden>
     <div class="intro">
       <p>This is a mirror to see yourself in, not a game to be won.</p>
@@ -61,7 +64,7 @@
       <button type="button" class="credit-line" id="credit-line" hidden></button>
 
       <!-- 用户意见：发到我们的私有 GitHub 仓库，团队在 GitHub 上的回复也显示在这里 -->
-      <div class="feedback" id="feedback">
+      <div class="feedback" id="feedback" hidden>
         <p class="feedback-title">Feedback</p>
         <div class="feedback-thread" id="feedback-thread"></div>
         <textarea id="feedback-input" class="feedback-input" rows="3" maxlength="1000" placeholder="Tell us what you think. We read every message and reply here."></textarea>
@@ -93,6 +96,18 @@
       </div>
     </div>
 
+    <!-- 访客做第 2 次选择时，要先登录保存人生 -->
+    <div class="paywall" id="signin-modal" hidden>
+      <div class="paywall-card" role="dialog" aria-modal="true" aria-labelledby="signin-title">
+        <button class="paywall-close" id="signin-close" aria-label="Close">×</button>
+        <h3 id="signin-title">Save your life</h3>
+        <p class="store-desc">Sign in with Google to save your life and keep going. Your next 2 choices are free.</p>
+        <div class="signin-modal-box" id="signin-modal-box"></div>
+        <p class="store-tip" id="signin-tip" hidden></p>
+        <div class="legal-links"><a href="terms.html" target="_blank">Terms</a><span>·</span><a href="privacy.html" target="_blank">Privacy</a></div>
+      </div>
+    </div>
+
     <p class="tip" id="life-tip" hidden></p>
   </section>
 
@@ -108,6 +123,7 @@
 
   <script src="config.js"></script>
   <script src="phrases.js"></script>
+  <script src="fingerprint.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

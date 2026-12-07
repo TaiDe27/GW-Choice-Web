@@ -1,5 +1,6 @@
 // backend/src/life/common.js
-// 登录校验、响应格式、人生状态读写。人生状态只由服务器写入，浏览器无法直接修改
+// 登录校验（Google 账号或访客）、响应格式、人生状态读写。人生状态只由服务器写入，浏览器无法直接修改
+const crypto = require('crypto');
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient, GetCommand, PutCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
 const { OAuth2Client } = require('google-auth-library');
@@ -7,6 +8,11 @@ const { OAuth2Client } = require('google-auth-library');
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const STATE_TABLE_NAME = process.env.STATE_TABLE_NAME;
 const ENTITLEMENT_TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
+// 访客 token 签名和试玩记录哈希用的密钥（部署参数 GuestSecret）；为空时不开放访客试玩
+const GUEST_SECRET = process.env.GUEST_SECRET;
+// 访客档案 30 天没有活动就由 DynamoDB TTL 自动删除；登录后转到 Google 账号下的档案不过期
+const GUEST_TTL_SECONDS = 30 * 24 * 3600;
+const GUEST_PREFIX = 'guest:';
 
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
@@ -26,11 +32,38 @@ function readBody(apiEvent) {
   return JSON.parse((apiEvent.isBase64Encoded ? Buffer.from(raw, 'base64').toString('utf8') : raw) || '{}');
 }
 
+function hmac(label, value) {
+  return crypto.createHmac('sha256', GUEST_SECRET).update(label + ':' + value).digest('base64url');
+}
+
+// 访客 token：<guestId>.<签名>，浏览器保存在 localStorage，无法伪造成别的访客
+function signGuest(guestId) {
+  return guestId + '.' + hmac('guest', guestId);
+}
+
+function verifyGuest(token) {
+  if (!GUEST_SECRET || typeof token !== 'string') return null;
+  const [guestId, sig] = token.split('.');
+  if (!guestId || !sig) return null;
+  const expected = Buffer.from(hmac('guest', guestId));
+  const given = Buffer.from(sig);
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected) ? guestId : null;
+}
+
+function isGuest(userId) {
+  return userId.startsWith(GUEST_PREFIX);
+}
+
+// Authorization: "Bearer <Google ID token>" 或 "Guest <访客 token>"；返回 userId，访客为 "guest:<id>"
 async function verifyUser(apiEvent) {
   try {
     const headers = apiEvent.headers || {};
-    const authHeader = headers.authorization || headers.Authorization || '';
-    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    const authHeader = (headers.authorization || headers.Authorization || '').trim();
+    if (/^Guest\s+/i.test(authHeader)) {
+      const guestId = verifyGuest(authHeader.replace(/^Guest\s+/i, ''));
+      return guestId ? GUEST_PREFIX + guestId : null;
+    }
+    const token = authHeader.replace(/^Bearer\s+/i, '');
     const ticket = await googleClient.verifyIdToken({ idToken: token, audience: GOOGLE_CLIENT_ID });
     return ticket.getPayload().sub || null;
   } catch (err) {
@@ -74,10 +107,12 @@ async function loadLife(userId) {
 
 // 条件写入：previousIndex 为 null 表示新建（允许覆盖旧格式存档）；否则只有节点号没被别的请求推进过才写入
 function lifePut(userId, life, previousIndex) {
+  const now = Date.now();
   const params = {
     TableName: STATE_TABLE_NAME,
-    Item: { userId, nodeIndex: life.nodeIndex, life, updatedAt: Date.now() }
+    Item: { userId, nodeIndex: life.nodeIndex, life, updatedAt: now }
   };
+  if (isGuest(userId)) params.Item.expiresAt = Math.floor(now / 1000) + GUEST_TTL_SECONDS;
   if (previousIndex === null) {
     params.ConditionExpression = 'attribute_not_exists(userId) OR attribute_not_exists(#life.#messages)';
     params.ExpressionAttributeNames = { '#life': 'life', '#messages': 'messages' };
@@ -123,4 +158,21 @@ function publicLife(life) {
   return { nodeIndex: life.nodeIndex, text: life.messages[life.messages.length - 1].content };
 }
 
-module.exports = { failBody, readBody, runForUser, withUser, loadLife, saveLife, loadCredits, publicLife };
+module.exports = {
+  ddb,
+  STATE_TABLE_NAME,
+  GUEST_PREFIX,
+  failBody,
+  readBody,
+  runForUser,
+  withUser,
+  hmac,
+  signGuest,
+  verifyGuest,
+  isGuest,
+  lifePut,
+  loadLife,
+  saveLife,
+  loadCredits,
+  publicLife
+};
