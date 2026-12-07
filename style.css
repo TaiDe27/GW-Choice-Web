@@ -406,6 +406,10 @@ body {
   color: #c0392b;
 }
 
+#life-screen .tip.info {
+  color: #888;
+}
+
 .paywall {
   position: fixed;
   inset: 0;

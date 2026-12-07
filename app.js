@@ -424,8 +424,10 @@ function requestNextNode(key) {
     });
 }
 
-function showLifeTip(msg) {
+// info 为 true 时是普通提示（灰色），否则是错误提示
+function showLifeTip(msg, info) {
   el.lifeTip.textContent = msg;
+  el.lifeTip.classList.toggle('info', !!info);
   el.lifeTip.hidden = !msg;
 }
 
@@ -436,19 +438,24 @@ function choose(key) {
     return;
   }
 
+  // 查余额时后端要向 PayPal 核对订阅续费，可能要几秒，先给提示
   state.loading = true;
-  showLifeTip('');
+  setChoicesDisabled(true);
+  showLifeTip('Checking your nodes…', true);
   fetchAccount()
     .then(account => {
       state.loading = false;
+      setChoicesDisabled(false);
+      showLifeTip('');
       if (account.credits > 0) {
         requestNextNode(key);
       } else {
-        openPaywall(key);
+        openPaywall(key, true);
       }
     })
     .catch(err => {
       state.loading = false;
+      setChoicesDisabled(false);
       console.error(err);
       showLifeTip(err.message);
     });
@@ -575,12 +582,14 @@ function renderStore() {
   renderPaypalButtons();
 }
 
-function openPaywall(key) {
+// fresh 为 true 表示刚查过余额，不再重复查询
+function openPaywall(key, fresh) {
   state.pendingKey = key || '';
   el.paywallTitle.textContent = key ? 'Your story continues' : 'Plans';
   showStoreTip('');
   el.paywall.hidden = false;
   renderStore();
+  if (fresh) return;
   fetchAccount().catch(err => {
     console.error(err);
     showStoreTip(err.message);
