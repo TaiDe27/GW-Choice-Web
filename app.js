@@ -512,12 +512,12 @@ function unavailableReason(key) {
   return '';
 }
 
-// 已有订阅时选了别的套餐：可以选，但要先取消当前订阅
+// 已有订阅时选了别的套餐：新套餐开始后自动取消原订阅
 function switchNotice(key) {
   const sub = state.account && state.account.subscription;
   if (PRODUCTS[key].kind !== 'plan' || !sub) return '';
-  return 'To switch to ' + PRODUCTS[key].name + ', please cancel your ' + PRODUCTS[sub.plan].name +
-    ' subscription first, then subscribe to ' + PRODUCTS[key].name + '. Nodes you already have are kept.';
+  return 'Your ' + PRODUCTS[sub.plan].name + ' subscription will be cancelled automatically after ' +
+    PRODUCTS[key].name + ' starts. Nodes you already have are kept.';
 }
 
 function productCard(key) {
@@ -689,13 +689,15 @@ function renderPaypalButtons() {
     hint.className = 'store-hint';
     hint.textContent = notice || 'Choose an option above.';
     el.paypalButtonContainer.appendChild(hint);
-    return;
+    if (!key) return;
   }
+  const rendered = state.renderedFor;
+  const buttons = document.createElement('div');
+  el.paypalButtonContainer.appendChild(buttons);
   loadPaypalSdk(PRODUCTS[key].kind)
     .then(sdk => {
-      if (state.renderedFor !== key) return; // 等 SDK 加载时用户已换了选项
-      el.paypalButtonContainer.innerHTML = '';
-      return sdk.Buttons(paypalOptions(key)).render(el.paypalButtonContainer);
+      if (state.renderedFor !== rendered) return; // 等 SDK 加载时用户已换了选项
+      return sdk.Buttons(paypalOptions(key)).render(buttons);
     })
     .catch(err => {
       console.error(err);

@@ -25,7 +25,7 @@ const RECOVERY_ORDER_LIMIT = 10;
 // 超过这个时间仍未批准的订阅视为放弃，不再同步
 const PENDING_SUB_MS = 24 * 3600 * 1000;
 const ENDED = new Set(['CANCELLED', 'EXPIRED', 'ABANDONED']);
-// 仍算“有订阅”的状态：只能同时有一个；加购包只对 ACTIVE 订阅或 Lifetime 开放
+// 仍算“有订阅”的状态：换套餐时新套餐到账后自动取消旧的；加购包只对 ACTIVE 订阅或 Lifetime 开放
 const HOLDING = new Set(['APPROVED', 'ACTIVE', 'SUSPENDED']);
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
@@ -231,17 +231,36 @@ async function syncSubscription(userId, record) {
   return next;
 }
 
+const newestFirst = (a, b) => b.createdAt - a.createdAt;
+
+// 换套餐：最新的订阅首期扣款到账后，自动取消更早的订阅（节点已到账且永久有效，取消只停止以后的扣款）。
+// 取消失败时下次同步再试，避免同时扣两份钱
 async function syncSubscriptions(userId) {
   const records = await queryPrefix(userId, 'sub#');
-  return Promise.all(records.map(r => syncSubscription(userId, r)));
+  const subs = await Promise.all(records.map(r => syncSubscription(userId, r)));
+  const latestPaid = subs.filter(s => s.status === 'ACTIVE' && s.grantedCycles > 0).sort(newestFirst)[0];
+  if (!latestPaid) return subs;
+  return Promise.all(
+    subs.map(async s => {
+      if (!HOLDING.has(s.status) || s.createdAt >= latestPaid.createdAt) return s;
+      try {
+        await paypal.cancelSubscription(s.subscriptionId, 'Switched to ' + PLANS[latestPaid.plan].name);
+        return await syncSubscription(userId, s);
+      } catch (err) {
+        console.error(err);
+        return s;
+      }
+    })
+  );
 }
 
 async function createSubscription(userId, planKey) {
   const plan = PLANS[planKey];
   if (!plan || !plan.planId) throw new HttpError(400, 'Unknown plan');
+  // 已有别的套餐时允许订阅，新套餐生效后自动取消旧的；同一个套餐不重复订阅
   const subs = await syncSubscriptions(userId);
-  if (subs.some(s => HOLDING.has(s.status))) {
-    throw new HttpError(409, 'You already have a subscription. Cancel it first to switch plans.');
+  if (subs.some(s => HOLDING.has(s.status) && s.plan === planKey)) {
+    throw new HttpError(409, 'This is already your current plan.');
   }
   const sub = await paypal.createSubscription({ planId: plan.planId, customId: userId });
   // 先记下订阅再让用户批准，之后靠同步加节点
@@ -253,7 +272,7 @@ async function activateSubscription(userId, subscriptionId) {
   const record = subscriptionId && (await getItem(userId, 'sub#' + subscriptionId));
   if (!record) throw new HttpError(400, 'Subscription does not match this account');
   await syncSubscription(userId, record);
-  return accountStatus(userId, { skipSync: true });
+  return accountStatus(userId); // 完整同步，新套餐到账后会自动取消旧套餐
 }
 
 // 取消后不再扣款；已经到账的节点都保留
@@ -269,8 +288,10 @@ async function cancelSubscription(userId) {
 
 // ---- 余额 ----
 
+// 当前套餐：优先取已到账的最新订阅（换套餐时新订阅到账前，仍显示旧套餐）
 function publicSubscription(subs) {
-  const current = subs.filter(s => HOLDING.has(s.status)).sort((a, b) => b.createdAt - a.createdAt)[0];
+  const holding = subs.filter(s => HOLDING.has(s.status)).sort(newestFirst);
+  const current = holding.find(s => s.grantedCycles > 0) || holding[0];
   return current ? { plan: current.plan, status: current.status, nextBillingTime: current.nextBillingTime || null } : null;
 }
 
