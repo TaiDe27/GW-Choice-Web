@@ -48,6 +48,15 @@ Parameters:
     Type: String
     Default: ''
     Description: Yearly 自动续费套餐的 PayPal 计划 ID
+  GithubFeedbackToken:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: 用户意见用的 GitHub fine-grained token（只给意见仓库的 Issues 读写权限）。留空则意见功能不可用。
+  GithubFeedbackRepo:
+    Type: String
+    Default: TaiDe27/GW-Choice-Feedback
+    Description: 存放用户意见的私有仓库（owner/name）
 
 Globals:
   Function:
@@ -85,6 +94,18 @@ Resources:
           KeyType: HASH
         - AttributeName: productId
           KeyType: RANGE
+
+  # 用户意见：userId -> 对应的 GitHub Issue 编号和当天已发条数
+  FeedbackTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
 
   ChoiceHttpApi:
     Type: AWS::Serverless::HttpApi
@@ -215,6 +236,34 @@ Resources:
           Properties:
             ApiId: !Ref ChoiceHttpApi
             Path: /paypal/cancel-subscription
+            Method: POST
+
+  FeedbackFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/feedback/
+      Handler: index.handler
+      Environment:
+        Variables:
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          FEEDBACK_TABLE_NAME: !Ref FeedbackTable
+          GITHUB_FEEDBACK_TOKEN: !Ref GithubFeedbackToken
+          GITHUB_FEEDBACK_REPO: !Ref GithubFeedbackRepo
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FeedbackTable
+      Events:
+        Read:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /feedback
+            Method: GET
+        Send:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /feedback
             Method: POST
 
 Outputs:

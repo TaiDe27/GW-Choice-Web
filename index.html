@@ -59,6 +59,18 @@
         <button type="button" class="choice-btn" id="choice-b">B</button>
       </div>
       <button type="button" class="credit-line" id="credit-line" hidden></button>
+
+      <!-- 用户意见：发到我们的私有 GitHub 仓库，团队在 GitHub 上的回复也显示在这里 -->
+      <div class="feedback" id="feedback">
+        <p class="feedback-title">Feedback</p>
+        <div class="feedback-thread" id="feedback-thread"></div>
+        <textarea id="feedback-input" class="feedback-input" rows="3" maxlength="1000" placeholder="Tell us what you think. We read every message and reply here."></textarea>
+        <div class="feedback-actions">
+          <span class="feedback-count" id="feedback-count">0 / 1000</span>
+          <button type="button" class="feedback-send" id="feedback-send">Send</button>
+        </div>
+        <p class="feedback-tip" id="feedback-tip" hidden></p>
+      </div>
     </div>
 
     <div class="paywall" id="paywall" hidden>

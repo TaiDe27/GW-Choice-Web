@@ -1,0 +1,11 @@
+{
+  "name": "feedback",
+  "version": "1.0.0",
+  "description": "用户意见：发到私有 GitHub 仓库的 Issue，读取意见和团队回复",
+  "main": "index.js",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/lib-dynamodb": "^3.600.0",
+    "google-auth-library": "^9.11.0"
+  }
+}

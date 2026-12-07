@@ -39,6 +39,11 @@ const el = {
   subStatus: document.getElementById('sub-status'),
   cancelSubBtn: document.getElementById('cancel-sub-btn'),
   creditLine: document.getElementById('credit-line'),
+  feedbackThread: document.getElementById('feedback-thread'),
+  feedbackInput: document.getElementById('feedback-input'),
+  feedbackCount: document.getElementById('feedback-count'),
+  feedbackSend: document.getElementById('feedback-send'),
+  feedbackTip: document.getElementById('feedback-tip'),
   paypalButtonContainer: document.getElementById('paypal-button-container'),
   restoreBtn: document.getElementById('restore-btn'),
   storeTip: document.getElementById('store-tip')
@@ -174,6 +179,7 @@ function onGoogleSignIn(response) {
   checkArchive();
   // 余额只用于显示和提前判断是否弹收费框，失败不影响进入故事
   fetchAccount().catch(err => console.error(err));
+  loadFeedback();
 }
 window.onGoogleSignIn = onGoogleSignIn;
 
@@ -735,6 +741,74 @@ el.restoreBtn.addEventListener('click', () => {
     .catch(err => {
       console.error(err);
       showStoreTip(err.message);
+    });
+});
+
+// ---- 用户意见：每条最多 1000 字，每天最多 10 条（以服务器为准） ----
+const FEEDBACK_MAX = 1000;
+
+function showFeedbackTip(msg) {
+  el.feedbackTip.textContent = msg;
+  el.feedbackTip.hidden = !msg;
+}
+
+// 内容一律按纯文本显示
+function renderFeedback(messages) {
+  el.feedbackThread.innerHTML = '';
+  messages.forEach(m => {
+    const item = document.createElement('div');
+    item.className = 'feedback-msg ' + (m.from === 'team' ? 'from-team' : 'from-user');
+    const meta = document.createElement('span');
+    meta.className = 'feedback-meta';
+    meta.textContent = (m.from === 'team' ? 'GW: Choice team' : 'You') + ' · ' + new Date(m.at).toLocaleString();
+    const text = document.createElement('p');
+    text.className = 'feedback-text';
+    text.textContent = m.text;
+    item.append(meta, text);
+    el.feedbackThread.appendChild(item);
+  });
+}
+
+function loadFeedback() {
+  api('/feedback', { method: 'GET' })
+    .then(result => {
+      if (result.ok) renderFeedback(result.messages);
+    })
+    .catch(err => console.error(err));
+}
+
+function updateFeedbackCount() {
+  el.feedbackCount.textContent = [...el.feedbackInput.value].length + ' / ' + FEEDBACK_MAX;
+}
+
+el.feedbackInput.addEventListener('input', updateFeedbackCount);
+
+el.feedbackSend.addEventListener('click', () => {
+  const text = el.feedbackInput.value.trim();
+  if (!text || el.feedbackSend.disabled) return;
+  if ([...text].length > FEEDBACK_MAX) {
+    showFeedbackTip('Please keep it under ' + FEEDBACK_MAX + ' characters.');
+    return;
+  }
+  el.feedbackSend.disabled = true;
+  showFeedbackTip('');
+  api('/feedback', {
+    method: 'POST',
+    body: JSON.stringify({ text, nodeIndex: state.lifeState ? state.lifeState.nodeIndex : null })
+  })
+    .then(result => {
+      if (!result.ok) throw new Error(result.message || 'Could not send, please try again.');
+      el.feedbackInput.value = '';
+      updateFeedbackCount();
+      renderFeedback(result.messages);
+      showFeedbackTip('Thank you. We will reply here.');
+    })
+    .catch(err => {
+      console.error(err);
+      showFeedbackTip(err.message || 'Could not send, please try again.');
+    })
+    .finally(() => {
+      el.feedbackSend.disabled = false;
     });
 });
 
