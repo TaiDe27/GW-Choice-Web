@@ -1,5 +1,5 @@
 // app.js
-const PAYWALL_NODE_INDEX = 11; // 前 10 次选择免费，需与后端一致
+const PAYWALL_NODE_INDEX = 4; // 前 3 次选择免费，需与后端一致
 
 const COUNTDOWN_SECONDS = 5; // 流式输出时文字约 3 秒开始出现，等待页随之关闭
 const PHRASE_SECONDS = 2;

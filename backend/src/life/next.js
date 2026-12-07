@@ -6,8 +6,8 @@ const { ddb, failBody, readBody, loadLife, saveLife, publicLife } = require('./c
 
 // 前 26 个节点发完整对话；在第 26 个节点做选择时生成摘要，之后只发摘要和最近的节点
 const FULL_HISTORY_LIMIT = 26;
-// 前 10 次选择免费；从第 11 个节点做选择起需要已购记录
-const PAYWALL_NODE_INDEX = 11;
+// 前 3 次选择免费；从第 4 个节点做选择起需要已购记录
+const PAYWALL_NODE_INDEX = 4;
 const ENTITLEMENT_TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
 
 const SUMMARY_PREFIX = '此前人生的摘要：';
