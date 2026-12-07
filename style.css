@@ -406,8 +406,21 @@ body {
   color: #c0392b;
 }
 
-#life-screen .tip.info {
-  color: #888;
+.center-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 30;
+  transform: translate(-50%, -50%);
+  max-width: calc(100% - 48px);
+  padding: 14px 24px;
+  border-radius: 14px;
+  background: rgba(20, 18, 40, 0.85);
+  color: #fff;
+  font-size: 15px;
+  text-align: center;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
 }
 
 .paywall {

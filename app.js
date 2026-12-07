@@ -39,6 +39,7 @@ const el = {
   subStatus: document.getElementById('sub-status'),
   cancelSubBtn: document.getElementById('cancel-sub-btn'),
   creditLine: document.getElementById('credit-line'),
+  centerToast: document.getElementById('center-toast'),
   feedbackThread: document.getElementById('feedback-thread'),
   feedbackInput: document.getElementById('feedback-input'),
   feedbackCount: document.getElementById('feedback-count'),
@@ -424,11 +425,15 @@ function requestNextNode(key) {
     });
 }
 
-// info 为 true 时是普通提示（灰色），否则是错误提示
-function showLifeTip(msg, info) {
+function showLifeTip(msg) {
   el.lifeTip.textContent = msg;
-  el.lifeTip.classList.toggle('info', !!info);
   el.lifeTip.hidden = !msg;
+}
+
+// 固定在屏幕正中，传空字符串时隐藏
+function showCenterToast(msg) {
+  el.centerToast.textContent = msg;
+  el.centerToast.hidden = !msg;
 }
 
 function choose(key) {
@@ -441,12 +446,13 @@ function choose(key) {
   // 查余额时后端要向 PayPal 核对订阅续费，可能要几秒，先给提示
   state.loading = true;
   setChoicesDisabled(true);
-  showLifeTip('Checking your nodes…', true);
+  showLifeTip('');
+  showCenterToast('Checking your nodes…');
   fetchAccount()
     .then(account => {
       state.loading = false;
       setChoicesDisabled(false);
-      showLifeTip('');
+      showCenterToast('');
       if (account.credits > 0) {
         requestNextNode(key);
       } else {
@@ -456,6 +462,7 @@ function choose(key) {
     .catch(err => {
       state.loading = false;
       setChoicesDisabled(false);
+      showCenterToast('');
       console.error(err);
       showLifeTip(err.message);
     });
