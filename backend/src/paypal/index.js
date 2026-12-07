@@ -1,44 +1,43 @@
 // backend/src/paypal/index.js
-// 一次性购买：创建订单 / 确认扣款 / 查询与补发已购记录（不支持退款）
+// 节点余额：一次性购买（Lifetime / 加购包）、自动续费订阅（创建 / 同步 / 取消）、查询余额（不支持退款）
 //
-// EntitlementTable 里的两类记录：
-//   userId            + 'fate-token'    已购记录
-//   userId            + 'order#<订单号>' 创建过的订单，扣款后写库失败时靠它补发
+// EntitlementTable 里的记录（userId + productId）：
+//   'account'          节点余额 credits，是否买过 Lifetime；生成节点时由 life 函数扣减
+//   'order#<订单号>'    创建过的一次性订单，记下买的是哪个商品；扣款后写库失败时靠它补发
+//   'grant#<订单号>'    已到账的一次性订单，保证每笔订单只加一次节点
+//   'sub#<订阅号>'      创建过的订阅；grantedCycles 是已加过节点的扣款期数，同步时按 PayPal 的已扣款期数补齐
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
-const { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } = require('@aws-sdk/lib-dynamodb');
+const {
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  UpdateCommand,
+  TransactWriteCommand
+} = require('@aws-sdk/lib-dynamodb');
 const { OAuth2Client } = require('google-auth-library');
-const { createOrder, getOrder, captureOrder } = require('./paypalClient');
+const paypal = require('./paypalClient');
+const { PLANS, ONE_TIME, CURRENCY, planByPaypalId } = require('./catalog');
 
 const TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const RECOVERY_ORDER_LIMIT = 10;
+// 超过这个时间仍未批准的订阅视为放弃，不再同步
+const PENDING_SUB_MS = 24 * 3600 * 1000;
+const ENDED = new Set(['CANCELLED', 'EXPIRED', 'ABANDONED']);
+// 仍算“有订阅”的状态：只能同时有一个；加购包只对 ACTIVE 订阅或 Lifetime 开放
+const HOLDING = new Set(['APPROVED', 'ACTIVE', 'SUSPENDED']);
 
-// 当前只有一款一次性道具，先写死在代码里；以后如需多款商品可以改成一个商品表
-const PRODUCT = {
-  id: 'fate-token',
-  name: 'Fate Token',
-  amount: '199.00',
-  currency: 'USD'
-};
-
-const ddbClient = new DynamoDBClient({});
-const ddb = DynamoDBDocumentClient.from(ddbClient);
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
+  marshallOptions: { removeUndefinedValues: true }
+});
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
-function isProductAmount(amount) {
-  return !!amount && amount.currency_code === PRODUCT.currency && amount.value === PRODUCT.amount;
-}
-
-// 订单必须是本商品、金额正确、且由这个用户创建
-function isUsersOrder(order, userId) {
-  const units = order.purchase_units || [];
-  return units.length === 1 && isProductAmount(units[0].amount) && units[0].custom_id === userId;
-}
-
-function completedPayment(order) {
-  const unit = (order.purchase_units || [])[0];
-  const captures = (unit && unit.payments && unit.payments.captures) || [];
-  return captures.find(c => c.status === 'COMPLETED' && isProductAmount(c.amount));
+class HttpError extends Error {
+  constructor(statusCode, message) {
+    super(message);
+    this.statusCode = statusCode;
+  }
 }
 
 async function getItem(userId, productId) {
@@ -50,141 +49,280 @@ function putItem(item) {
   return ddb.send(new PutCommand({ TableName: TABLE_NAME, Item: item }));
 }
 
-// 可重复执行
-async function grant(userId, orderId) {
-  if (await getItem(userId, PRODUCT.id)) {
-    return;
-  }
-  await putItem({
-    userId,
-    productId: PRODUCT.id,
-    orderId,
-    amount: PRODUCT.amount,
-    currency: PRODUCT.currency,
-    purchasedAt: Date.now()
-  });
-}
-
-// 查询是否已购；没有记录时核对该用户的订单，把“扣了钱但没写成功”的补上。
-// PayPal 查询出错时直接抛出，避免把已付款用户当成未购买而重复付款
-async function checkOwned(userId) {
-  if (await getItem(userId, PRODUCT.id)) {
-    return true;
-  }
-
+async function queryPrefix(userId, prefix) {
   const res = await ddb.send(
     new QueryCommand({
       TableName: TABLE_NAME,
       KeyConditionExpression: 'userId = :u AND begins_with(productId, :p)',
-      ExpressionAttributeValues: { ':u': userId, ':p': 'order#' }
+      ExpressionAttributeValues: { ':u': userId, ':p': prefix },
+      ConsistentRead: true
     })
   );
-  const orders = (res.Items || []).sort((a, b) => b.createdAt - a.createdAt).slice(0, RECOVERY_ORDER_LIMIT);
-
-  for (const record of orders) {
-    let order;
-    try {
-      order = await getOrder(record.orderId);
-    } catch (err) {
-      if (err.statusCode === 404) continue; // 过期未支付的订单
-      throw err;
-    }
-    if (order.status === 'COMPLETED' && isUsersOrder(order, userId) && completedPayment(order)) {
-      await grant(userId, record.orderId);
-      return true;
-    }
-  }
-  return false;
+  return res.Items || [];
 }
 
-async function capture(userId, orderId) {
-  let order = await getOrder(orderId);
-  // 扣款前先核对，避免低价订单换取解锁（也避免扣了钱却不解锁）
-  if (!isUsersOrder(order, userId)) {
-    return respond(400, { ok: false, message: 'Order does not match this purchase' });
-  }
-
-  if (order.status !== 'COMPLETED') {
-    try {
-      await captureOrder(orderId);
-    } catch (err) {
-      console.error(err); // 可能已经扣过款，以下面查到的订单状态为准
-    }
-    order = await getOrder(orderId);
-  }
-
-  if (order.status !== 'COMPLETED' || !completedPayment(order)) {
-    return respond(402, { ok: false, message: 'Payment was not completed' });
-  }
-  await grant(userId, orderId);
-  return respond(200, { ok: true, productId: PRODUCT.id });
-}
-
-async function verifyUser(apiEvent) {
-  const headers = apiEvent.headers || {};
-  const authHeader = headers.authorization || headers.Authorization || '';
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-  if (!token) {
-    throw new Error('Missing login credential');
-  }
-  const ticket = await googleClient.verifyIdToken({ idToken: token, audience: GOOGLE_CLIENT_ID });
-  const payload = ticket.getPayload();
-  if (!payload || !payload.sub) {
-    throw new Error('Invalid login credential');
-  }
-  return payload.sub;
-}
-
-function respond(statusCode, data) {
+function addCredits(userId, nodes, extra) {
   return {
-    statusCode,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
+    Update: {
+      TableName: TABLE_NAME,
+      Key: { userId, productId: 'account' },
+      UpdateExpression: 'SET credits = if_not_exists(credits, :zero) + :n, updatedAt = :now' + (extra ? ', lifetime = :true' : ''),
+      ExpressionAttributeValues: Object.assign({ ':zero': 0, ':n': nodes, ':now': Date.now() }, extra ? { ':true': true } : {})
+    }
   };
 }
 
-exports.handler = async apiEvent => {
-  const method = (apiEvent.requestContext && apiEvent.requestContext.http && apiEvent.requestContext.http.method) || apiEvent.httpMethod;
-  const path = (apiEvent.requestContext && apiEvent.requestContext.http && apiEvent.requestContext.http.path) || apiEvent.path || '';
+function isConditionFailure(err) {
+  return err.name === 'ConditionalCheckFailedException' ||
+    (err.name === 'TransactionCanceledException' && (err.CancellationReasons || []).some(r => r.Code === 'ConditionalCheckFailed'));
+}
 
-  let userId;
+// ---- 一次性商品 ----
+
+function isProductAmount(amount, product) {
+  return !!amount && amount.currency_code === CURRENCY && amount.value === product.price;
+}
+
+// 订单必须由这个用户创建、金额与记下的商品一致
+function isUsersOrder(order, userId, product) {
+  const units = order.purchase_units || [];
+  return units.length === 1 && units[0].custom_id === userId && isProductAmount(units[0].amount, product);
+}
+
+function completedPayment(order, product) {
+  const unit = (order.purchase_units || [])[0];
+  const captures = (unit && unit.payments && unit.payments.captures) || [];
+  return captures.find(c => c.status === 'COMPLETED' && isProductAmount(c.amount, product));
+}
+
+// 可重复执行：grant 记录已存在时什么都不做
+async function grantOrder(userId, orderId, productKey) {
+  const product = ONE_TIME[productKey];
   try {
-    userId = await verifyUser(apiEvent);
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: TABLE_NAME,
+              Item: { userId, productId: 'grant#' + orderId, orderId, product: productKey, nodes: product.nodes, amount: product.price, currency: CURRENCY, createdAt: Date.now() },
+              ConditionExpression: 'attribute_not_exists(productId)'
+            }
+          },
+          addCredits(userId, product.nodes, product.once),
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { userId, productId: 'order#' + orderId },
+              UpdateExpression: 'SET settled = :true',
+              ExpressionAttributeValues: { ':true': true }
+            }
+          }
+        ]
+      })
+    );
   } catch (err) {
-    return respond(401, { ok: false, message: err.message });
+    if (!isConditionFailure(err)) throw err;
+  }
+}
+
+async function createOrder(userId, productKey) {
+  const product = ONE_TIME[productKey];
+  if (!product) throw new HttpError(400, 'Unknown product');
+  const status = await accountStatus(userId);
+  if (product.once && status.lifetime) throw new HttpError(409, 'You already own Lifetime.');
+  if (product.subscriberOnly && !status.lifetime && !(status.subscription && status.subscription.status === 'ACTIVE')) {
+    throw new HttpError(403, 'Extra nodes are available to subscribers and Lifetime members only.');
+  }
+  const order = await paypal.createOrder({ amount: product.price, currency: CURRENCY, description: 'GW: Choice ' + product.name, customId: userId });
+  // 先记下订单再让用户付款
+  await putItem({ userId, productId: 'order#' + order.id, orderId: order.id, product: productKey, createdAt: Date.now() });
+  return { orderId: order.id };
+}
+
+async function captureOrder(userId, orderId) {
+  const record = orderId && (await getItem(userId, 'order#' + orderId));
+  const product = record && ONE_TIME[record.product];
+  let order = product && (await paypal.getOrder(orderId));
+  // 扣款前先核对，避免低价订单换取高价商品（也避免扣了钱却不到账）
+  if (!order || !isUsersOrder(order, userId, product)) throw new HttpError(400, 'Order does not match this purchase');
+
+  if (order.status !== 'COMPLETED') {
+    try {
+      await paypal.captureOrder(orderId);
+    } catch (err) {
+      console.error(err); // 可能已经扣过款，以下面查到的订单状态为准
+    }
+    order = await paypal.getOrder(orderId);
+  }
+  if (order.status !== 'COMPLETED' || !completedPayment(order, product)) throw new HttpError(402, 'Payment was not completed');
+
+  await grantOrder(userId, orderId, record.product);
+  return accountStatus(userId);
+}
+
+// 补发“扣了钱但没到账”的一次性订单。PayPal 查询出错时直接抛出，避免让已付款用户重复付款
+async function recoverOrders(userId) {
+  const orders = (await queryPrefix(userId, 'order#'))
+    .filter(o => !o.settled && ONE_TIME[o.product])
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, RECOVERY_ORDER_LIMIT);
+  for (const record of orders) {
+    let order;
+    try {
+      order = await paypal.getOrder(record.orderId);
+    } catch (err) {
+      if (err.statusCode !== 404) throw err;
+      order = null; // 过期未支付的订单
+    }
+    const product = ONE_TIME[record.product];
+    if (order && order.status === 'COMPLETED' && isUsersOrder(order, userId, product) && completedPayment(order, product)) {
+      await grantOrder(userId, record.orderId, record.product);
+    } else if (!order) {
+      await ddb.send(new UpdateCommand({ TableName: TABLE_NAME, Key: { userId, productId: record.productId }, UpdateExpression: 'SET settled = :true', ExpressionAttributeValues: { ':true': true } }));
+    }
+  }
+}
+
+// ---- 自动续费订阅 ----
+
+function paidCycles(sub) {
+  const executions = (sub.billing_info && sub.billing_info.cycle_executions) || [];
+  const regular = executions.find(c => c.tenure_type === 'REGULAR');
+  return (regular && regular.cycles_completed) || 0;
+}
+
+// 按 PayPal 的已扣款期数补齐节点，并更新状态；可重复执行
+async function syncSubscription(userId, record) {
+  if (ENDED.has(record.status)) return record;
+  if (record.status === 'APPROVAL_PENDING' && Date.now() - record.createdAt > PENDING_SUB_MS) {
+    record.status = 'ABANDONED';
+    await putItem(record);
+    return record;
   }
 
+  const sub = await paypal.getSubscription(record.subscriptionId);
+  if (sub.custom_id !== userId || planByPaypalId(sub.plan_id) !== record.plan) {
+    throw new HttpError(400, 'Subscription does not match this account');
+  }
+  const cycles = paidCycles(sub);
+  const delta = cycles - (record.grantedCycles || 0);
+  const next = Object.assign({}, record, {
+    status: sub.status,
+    nextBillingTime: (sub.billing_info && sub.billing_info.next_billing_time) || null,
+    grantedCycles: Math.max(cycles, record.grantedCycles || 0),
+    updatedAt: Date.now()
+  });
+
+  const put = {
+    Put: {
+      TableName: TABLE_NAME,
+      Item: next,
+      ConditionExpression: 'grantedCycles = :old',
+      ExpressionAttributeValues: { ':old': record.grantedCycles || 0 }
+    }
+  };
   try {
-    if (path.endsWith('/paypal/create-order') && method === 'POST') {
-      if (await checkOwned(userId)) {
-        return respond(409, { ok: false, message: 'You already own this. Tap Restore Purchase.' });
-      }
-      const order = await createOrder({
-        amount: PRODUCT.amount,
-        currency: PRODUCT.currency,
-        description: PRODUCT.name,
-        customId: userId
-      });
-      // 先记下订单再让用户付款
-      await putItem({ userId, productId: 'order#' + order.id, orderId: order.id, createdAt: Date.now() });
-      return respond(200, { ok: true, orderId: order.id });
-    }
-
-    if (path.endsWith('/paypal/capture-order') && method === 'POST') {
-      const orderId = JSON.parse(apiEvent.body || '{}').orderId;
-      if (!orderId) {
-        return respond(400, { ok: false, message: 'Missing orderId' });
-      }
-      return await capture(userId, orderId);
-    }
-
-    if (path.endsWith('/entitlements') && method === 'GET') {
-      return respond(200, { ok: true, owned: await checkOwned(userId), productId: PRODUCT.id });
-    }
-
-    return respond(404, { ok: false, message: 'Unknown PayPal route: ' + path });
+    await ddb.send(new TransactWriteCommand({ TransactItems: delta > 0 ? [put, addCredits(userId, delta * PLANS[record.plan].nodes)] : [put] }));
   } catch (err) {
-    console.error(err);
-    return respond(500, { ok: false, message: err.message });
+    if (!isConditionFailure(err)) throw err;
+    return (await getItem(userId, record.productId)) || record; // 另一个请求刚同步过
+  }
+  return next;
+}
+
+async function syncSubscriptions(userId) {
+  const records = await queryPrefix(userId, 'sub#');
+  return Promise.all(records.map(r => syncSubscription(userId, r)));
+}
+
+async function createSubscription(userId, planKey) {
+  const plan = PLANS[planKey];
+  if (!plan || !plan.planId) throw new HttpError(400, 'Unknown plan');
+  const subs = await syncSubscriptions(userId);
+  if (subs.some(s => HOLDING.has(s.status))) {
+    throw new HttpError(409, 'You already have a subscription. Cancel it first to switch plans.');
+  }
+  const sub = await paypal.createSubscription({ planId: plan.planId, customId: userId });
+  // 先记下订阅再让用户批准，之后靠同步加节点
+  await putItem({ userId, productId: 'sub#' + sub.id, subscriptionId: sub.id, plan: planKey, status: 'APPROVAL_PENDING', grantedCycles: 0, createdAt: Date.now() });
+  return { subscriptionId: sub.id };
+}
+
+async function activateSubscription(userId, subscriptionId) {
+  const record = subscriptionId && (await getItem(userId, 'sub#' + subscriptionId));
+  if (!record) throw new HttpError(400, 'Subscription does not match this account');
+  await syncSubscription(userId, record);
+  return accountStatus(userId, { skipSync: true });
+}
+
+// 取消后不再扣款；已经到账的节点都保留
+async function cancelSubscription(userId) {
+  const subs = (await syncSubscriptions(userId)).filter(s => HOLDING.has(s.status));
+  if (!subs.length) throw new HttpError(404, 'No active subscription.');
+  for (const s of subs) {
+    await paypal.cancelSubscription(s.subscriptionId, 'Cancelled by the user');
+    await syncSubscription(userId, s);
+  }
+  return accountStatus(userId, { skipSync: true });
+}
+
+// ---- 余额 ----
+
+function publicSubscription(subs) {
+  const current = subs.filter(s => HOLDING.has(s.status)).sort((a, b) => b.createdAt - a.createdAt)[0];
+  return current ? { plan: current.plan, status: current.status, nextBillingTime: current.nextBillingTime || null } : null;
+}
+
+async function accountStatus(userId, { skipSync } = {}) {
+  const subs = skipSync ? await queryPrefix(userId, 'sub#') : await syncSubscriptions(userId);
+  const account = (await getItem(userId, 'account')) || {};
+  return { ok: true, credits: account.credits || 0, lifetime: !!account.lifetime, subscription: publicSubscription(subs) };
+}
+
+// ---- 入口 ----
+
+async function verifyUser(apiEvent) {
+  const headers = apiEvent.headers || {};
+  const token = (headers.authorization || headers.Authorization || '').replace(/^Bearer\s+/i, '').trim();
+  if (!token) throw new HttpError(401, 'Missing login credential');
+  try {
+    const payload = (await googleClient.verifyIdToken({ idToken: token, audience: GOOGLE_CLIENT_ID })).getPayload();
+    if (payload && payload.sub) return payload.sub;
+  } catch (err) {
+    // 统一按登录失效处理
+  }
+  throw new HttpError(401, 'Your session has expired. Please refresh the page and sign in again.');
+}
+
+function respond(statusCode, data) {
+  return { statusCode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
+}
+
+const ROUTES = {
+  'GET /entitlements': userId => accountStatus(userId),
+  'POST /paypal/restore': async userId => {
+    await recoverOrders(userId);
+    return accountStatus(userId);
+  },
+  'POST /paypal/create-order': (userId, body) => createOrder(userId, body.product),
+  'POST /paypal/capture-order': (userId, body) => captureOrder(userId, body.orderId),
+  'POST /paypal/create-subscription': (userId, body) => createSubscription(userId, body.plan),
+  'POST /paypal/activate-subscription': (userId, body) => activateSubscription(userId, body.subscriptionId),
+  'POST /paypal/cancel-subscription': userId => cancelSubscription(userId)
+};
+
+exports.handler = async apiEvent => {
+  const http = (apiEvent.requestContext && apiEvent.requestContext.http) || {};
+  const route = ROUTES[http.method + ' ' + http.path];
+  try {
+    if (!route) throw new HttpError(404, 'Unknown route: ' + http.path);
+    const userId = await verifyUser(apiEvent);
+    const body = JSON.parse(apiEvent.body || '{}');
+    return respond(200, Object.assign({ ok: true }, await route(userId, body)));
+  } catch (err) {
+    if (!err.statusCode || err.statusCode >= 500) console.error(err);
+    const status = err instanceof HttpError ? err.statusCode : 500;
+    return respond(status, { ok: false, message: err.message });
   }
 };

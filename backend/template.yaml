@@ -36,6 +36,18 @@ Parameters:
     Type: String
     Default: https://api-m.sandbox.paypal.com
     Description: PayPal REST API 基础地址（Sandbox 测试环境，正式上线前改为 https://api-m.paypal.com）
+  PaypalPlanWeekly:
+    Type: String
+    Default: ''
+    Description: Weekly 自动续费套餐的 PayPal 计划 ID（用 scripts/create-paypal-plans.js 创建；Sandbox 与 Live 不同）
+  PaypalPlanMonthly:
+    Type: String
+    Default: ''
+    Description: Monthly 自动续费套餐的 PayPal 计划 ID
+  PaypalPlanYearly:
+    Type: String
+    Default: ''
+    Description: Yearly 自动续费套餐的 PayPal 计划 ID
 
 Globals:
   Function:
@@ -107,7 +119,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref LifeStateTable
-        - DynamoDBReadPolicy:
+        # 生成节点时扣减节点余额
+        - DynamoDBCrudPolicy:
             TableName: !Ref EntitlementTable
       FunctionUrlConfig:
         AuthType: NONE
@@ -154,6 +167,9 @@ Resources:
           PAYPAL_CLIENT_ID: !Ref PaypalClientId
           PAYPAL_CLIENT_SECRET: !Ref PaypalClientSecret
           PAYPAL_API_BASE: !Ref PaypalApiBase
+          PAYPAL_PLAN_WEEKLY: !Ref PaypalPlanWeekly
+          PAYPAL_PLAN_MONTHLY: !Ref PaypalPlanMonthly
+          PAYPAL_PLAN_YEARLY: !Ref PaypalPlanYearly
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref EntitlementTable
@@ -176,6 +192,30 @@ Resources:
             ApiId: !Ref ChoiceHttpApi
             Path: /entitlements
             Method: GET
+        Restore:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /paypal/restore
+            Method: POST
+        CreateSubscription:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /paypal/create-subscription
+            Method: POST
+        ActivateSubscription:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /paypal/activate-subscription
+            Method: POST
+        CancelSubscription:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChoiceHttpApi
+            Path: /paypal/cancel-subscription
+            Method: POST
 
 Outputs:
   ApiUrl:

@@ -58,14 +58,23 @@
         <button type="button" class="choice-btn" id="choice-a">A</button>
         <button type="button" class="choice-btn" id="choice-b">B</button>
       </div>
+      <button type="button" class="credit-line" id="credit-line" hidden></button>
     </div>
 
     <div class="paywall" id="paywall" hidden>
       <div class="paywall-card" role="dialog" aria-modal="true" aria-labelledby="paywall-title">
         <button class="paywall-close" id="paywall-close" aria-label="Close">×</button>
         <h3 id="paywall-title">Your story continues</h3>
-        <p class="store-desc">You've made 3 choices. A one-time purchase of the Fate Token ($199.00 USD) lets you continue, in this life and any later ones. Non-refundable.</p>
+        <p class="store-desc" id="store-balance"></p>
+        <div class="product-list" id="plan-list"></div>
+        <div id="topup-box" hidden>
+          <p class="store-label">Extra nodes</p>
+          <div class="product-list" id="topup-list"></div>
+        </div>
         <div id="paypal-button-container"></div>
+        <p class="store-desc">Weekly, Monthly and Yearly renew automatically until you cancel. Nodes you get never expire. All purchases are non-refundable.</p>
+        <p class="store-desc" id="sub-status" hidden></p>
+        <button id="cancel-sub-btn" class="restore-btn" hidden>Cancel subscription</button>
         <button id="restore-btn" class="restore-btn">Restore Purchase</button>
         <p class="store-tip" id="store-tip" hidden></p>
         <div class="legal-links"><a href="terms.html" target="_blank">Terms</a><span>·</span><a href="privacy.html" target="_blank">Privacy</a></div>

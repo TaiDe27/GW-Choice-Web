@@ -1,11 +1,12 @@
 // backend/src/life/common.js
 // 登录校验、响应格式、人生状态读写。人生状态只由服务器写入，浏览器无法直接修改
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
-const { DynamoDBDocumentClient, GetCommand, PutCommand } = require('@aws-sdk/lib-dynamodb');
+const { DynamoDBDocumentClient, GetCommand, PutCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
 const { OAuth2Client } = require('google-auth-library');
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const STATE_TABLE_NAME = process.env.STATE_TABLE_NAME;
+const ENTITLEMENT_TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
 
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
@@ -47,7 +48,7 @@ async function runForUser(apiEvent, handler) {
     return await handler(userId, apiEvent);
   } catch (err) {
     console.error(err);
-    if (err.name === 'ConditionalCheckFailedException') {
+    if (err.name === 'ConditionalCheckFailedException' || err.name === 'TransactionCanceledException') {
       return failBody('CONFLICT', 'Your story has moved on. Please refresh the page.');
     }
     return failBody('SERVER_ERROR', err.message);
@@ -72,7 +73,7 @@ async function loadLife(userId) {
 }
 
 // 条件写入：previousIndex 为 null 表示新建（允许覆盖旧格式存档）；否则只有节点号没被别的请求推进过才写入
-function saveLife(userId, life, previousIndex) {
+function lifePut(userId, life, previousIndex) {
   const params = {
     TableName: STATE_TABLE_NAME,
     Item: { userId, nodeIndex: life.nodeIndex, life, updatedAt: Date.now() }
@@ -84,7 +85,37 @@ function saveLife(userId, life, previousIndex) {
     params.ConditionExpression = 'nodeIndex = :previous';
     params.ExpressionAttributeValues = { ':previous': previousIndex };
   }
-  return ddb.send(new PutCommand(params));
+  return params;
+}
+
+// spendNode 为 true 时，保存进度和扣 1 个节点在同一个事务里：余额不足或进度已被推进时都不写入
+function saveLife(userId, life, previousIndex, spendNode) {
+  const put = lifePut(userId, life, previousIndex);
+  if (!spendNode) return ddb.send(new PutCommand(put));
+  return ddb.send(
+    new TransactWriteCommand({
+      TransactItems: [
+        { Put: put },
+        {
+          Update: {
+            TableName: ENTITLEMENT_TABLE_NAME,
+            Key: { userId, productId: 'account' },
+            UpdateExpression: 'SET credits = credits - :one, updatedAt = :now',
+            ConditionExpression: 'credits >= :one',
+            ExpressionAttributeValues: { ':one': 1, ':now': Date.now() }
+          }
+        }
+      ]
+    })
+  );
+}
+
+// 节点余额（由 PayPal 函数在付款后写入）
+async function loadCredits(userId) {
+  const res = await ddb.send(
+    new GetCommand({ TableName: ENTITLEMENT_TABLE_NAME, Key: { userId, productId: 'account' }, ConsistentRead: true })
+  );
+  return (res.Item && res.Item.credits) || 0;
 }
 
 // 发给浏览器的部分：节点号和当前节点原文，不含对话历史和摘要
@@ -92,4 +123,4 @@ function publicLife(life) {
   return { nodeIndex: life.nodeIndex, text: life.messages[life.messages.length - 1].content };
 }
 
-module.exports = { ddb, failBody, readBody, runForUser, withUser, loadLife, saveLife, publicLife };
+module.exports = { failBody, readBody, runForUser, withUser, loadLife, saveLife, loadCredits, publicLife };

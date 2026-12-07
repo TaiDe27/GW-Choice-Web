@@ -1,14 +1,12 @@
 // backend/src/life/next.js
 // 浏览器只传“当前节点号 + 选 A 还是 B”，对话历史和节点号都以服务器记录为准
-const { GetCommand } = require('@aws-sdk/lib-dynamodb');
 const { FIRST_PROMPT, generateNode, summarize } = require('./engine');
-const { ddb, failBody, readBody, loadLife, saveLife, publicLife } = require('./common');
+const { failBody, readBody, loadLife, saveLife, loadCredits, publicLife } = require('./common');
 
 // 前 26 个节点发完整对话；在第 26 个节点做选择时生成摘要，之后只发摘要和最近的节点
 const FULL_HISTORY_LIMIT = 26;
-// 前 3 次选择免费；从第 4 个节点做选择起需要已购记录
+// 前 3 次选择免费；从第 4 个节点做选择起，每生成 1 个节点扣 1 个节点余额
 const PAYWALL_NODE_INDEX = 4;
-const ENTITLEMENT_TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
 
 const SUMMARY_PREFIX = '此前人生的摘要：';
 const SUMMARY_RULE = '请用不超过150字概括主角目前为止的人生关键事件、性格弧光与关键伏笔，供以后省略完整历史时仍能保持人物连贯性。只输出摘要本身。';
@@ -54,13 +52,11 @@ async function nextNode(userId, apiEvent, onDelta) {
     return failBody('STALE', 'Your story has moved on. Please choose again.', { life: publicLife(life) });
   }
 
-  if (life.nodeIndex >= PAYWALL_NODE_INDEX) {
-    const res = await ddb.send(
-      new GetCommand({ TableName: ENTITLEMENT_TABLE_NAME, Key: { userId, productId: 'fate-token' } })
-    );
-    if (!res.Item) {
-      return failBody('PAYMENT_REQUIRED', 'Unlock is required to continue this life.');
-    }
+  // 先查余额，避免余额不足时白白生成；真正扣减在保存时和进度一起完成
+  const paid = life.nodeIndex >= PAYWALL_NODE_INDEX;
+  const credits = paid ? await loadCredits(userId) : null;
+  if (paid && credits < 1) {
+    return failBody('PAYMENT_REQUIRED', 'You have no nodes left. Choose a plan to continue this life.', { credits: 0 });
   }
 
   const choice = { role: 'user', content: choiceKey };
@@ -75,8 +71,8 @@ async function nextNode(userId, apiEvent, onDelta) {
     ? { nodeIndex: life.nodeIndex + 1, messages: [reply], summary, usingSummary: true }
     : Object.assign({}, life, { nodeIndex: life.nodeIndex + 1, messages: life.messages.concat(choice, reply) });
 
-  await saveLife(userId, next, life.nodeIndex);
-  return { ok: true, life: publicLife(next) };
+  await saveLife(userId, next, life.nodeIndex, paid);
+  return { ok: true, life: publicLife(next), credits: paid ? credits - 1 : null };
 }
 
 exports.nextNode = nextNode;

@@ -1,5 +1,5 @@
 // backend/src/paypal/paypalClient.js
-// 封装对 PayPal REST API 的调用（获取 access token、创建订单、确认扣款）
+// 封装对 PayPal REST API 的调用（获取 access token、一次性订单、自动续费订阅）
 const https = require('https');
 
 const PAYPAL_API_BASE = process.env.PAYPAL_API_BASE || 'https://api-m.sandbox.paypal.com';
@@ -105,34 +105,41 @@ function getAccessTokenForm() {
   });
 }
 
-async function createOrder({ amount, currency, description, customId }) {
+// 带 access token 调用 PayPal REST API
+async function call(method, path, body) {
   const accessToken = await getAccessTokenForm();
-  return request('POST', '/v2/checkout/orders', {
-    accessToken,
-    body: {
-      intent: 'CAPTURE',
-      purchase_units: [
-        {
-          description,
-          custom_id: customId,
-          amount: { currency_code: currency, value: amount }
-        }
-      ]
-    }
+  return request(method, path, { accessToken, body });
+}
+
+function createOrder({ amount, currency, description, customId }) {
+  return call('POST', '/v2/checkout/orders', {
+    intent: 'CAPTURE',
+    purchase_units: [{ description, custom_id: customId, amount: { currency_code: currency, value: amount } }]
   });
 }
 
-async function getOrder(orderId) {
-  const accessToken = await getAccessTokenForm();
-  return request('GET', '/v2/checkout/orders/' + encodeURIComponent(orderId), { accessToken });
+function getOrder(orderId) {
+  return call('GET', '/v2/checkout/orders/' + encodeURIComponent(orderId));
 }
 
-async function captureOrder(orderId) {
-  const accessToken = await getAccessTokenForm();
-  return request('POST', '/v2/checkout/orders/' + encodeURIComponent(orderId) + '/capture', {
-    accessToken,
-    body: {}
+function captureOrder(orderId) {
+  return call('POST', '/v2/checkout/orders/' + encodeURIComponent(orderId) + '/capture', {});
+}
+
+function createSubscription({ planId, customId }) {
+  return call('POST', '/v1/billing/subscriptions', {
+    plan_id: planId,
+    custom_id: customId,
+    application_context: { brand_name: 'GW: Choice', shipping_preference: 'NO_SHIPPING', user_action: 'SUBSCRIBE_NOW' }
   });
 }
 
-module.exports = { createOrder, getOrder, captureOrder };
+function getSubscription(subscriptionId) {
+  return call('GET', '/v1/billing/subscriptions/' + encodeURIComponent(subscriptionId));
+}
+
+function cancelSubscription(subscriptionId, reason) {
+  return call('POST', '/v1/billing/subscriptions/' + encodeURIComponent(subscriptionId) + '/cancel', { reason });
+}
+
+module.exports = { call, createOrder, getOrder, captureOrder, createSubscription, getSubscription, cancelSubscription };
