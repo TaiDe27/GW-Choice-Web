@@ -266,6 +266,7 @@ el.continueBtn.addEventListener('click', () => {
       state.lifeState = result.life;
       showLifeScreen();
       renderState(state.lifeState, false);
+      loadFeedback(); // 团队在 GitHub 上的新回复随新节点一起显示
     })
     .catch(err => {
       live.stop();
@@ -408,6 +409,7 @@ function requestNextNode(key) {
       if (state.account && result.credits != null) state.account.credits = result.credits;
       finish();
       renderState(state.lifeState, false);
+      loadFeedback(); // 团队在 GitHub 上的新回复随新节点一起显示
     })
     .catch(err => {
       live.stop();
