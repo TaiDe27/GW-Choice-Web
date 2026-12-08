@@ -214,13 +214,13 @@
       </div>
 
       <div class="choices">
-        <button type="button" class="choice-btn" id="choice-a">A</button>
-        <button type="button" class="choice-btn" id="choice-b">B</button>
+        <button type="button" class="choice-btn" id="choice-a">Choose A</button>
+        <button type="button" class="choice-btn" id="choice-b">Choose B</button>
       </div>
       <button type="button" class="credit-line" id="credit-line" hidden></button>
 
       <!-- 用户意见：发到我们的私有 GitHub 仓库，团队在 GitHub 上的回复也显示在这里 -->
-      <div class="feedback" id="feedback" hidden>
+      <div class="feedback" id="feedback">
         <p class="feedback-title">Feedback</p>
         <div class="feedback-thread" id="feedback-thread"></div>
         <textarea id="feedback-input" class="feedback-input" rows="3" maxlength="1000" placeholder="Tell us what you think. We read every message and reply here."></textarea>
@@ -280,7 +280,7 @@
       <div class="paywall-card" role="dialog" aria-modal="true" aria-labelledby="signin-title">
         <button class="paywall-close" id="signin-close" aria-label="Close">×</button>
         <h3 id="signin-title">Save your life</h3>
-        <p class="store-desc">Sign in with Google to save your life and keep going. Your next 2 choices are free.</p>
+        <p class="store-desc" id="signin-desc">Sign in with Google to save your life and keep going. Your next 2 choices are free.</p>
         <div class="signin-modal-box" id="signin-modal-box"></div>
         <p class="store-tip" id="signin-tip" hidden></p>
         <div class="legal-links"><a href="terms.html" target="_blank">Terms</a><span>·</span><a href="privacy.html" target="_blank">Privacy</a></div>

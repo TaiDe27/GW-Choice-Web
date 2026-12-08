@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { escapeHtml, renderMarkdown } = require('../../markdown');
+const { escapeHtml, renderNode } = require('../../markdown');
 
 const ROOT = path.join(__dirname, '../..');
 const SITE = 'https://gw.starseateam.com';
@@ -124,7 +124,7 @@ drawShareCanvas(${JSON.stringify(text).replace(/</g, '\\u003c')}).then(canvas =>
 
 function renderMissingImages() {
   fs.mkdirSync(IMG_DIR, { recursive: true });
-  const card = fs.readFileSync(path.join(ROOT, 'share-card.js'), 'utf8');
+  const card = fs.readFileSync(path.join(ROOT, 'markdown.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'share-card.js'), 'utf8');
   let count = 0;
   for (const page of pages) {
     const file = path.join(IMG_DIR, page.slug + '.jpg');
@@ -183,7 +183,7 @@ function lifePage(page, index) {
       const chose = node.choice
         ? `<p class="sample-choice">You chose <strong>${node.choice}</strong>${optionTitle(node.text, node.choice) ? ' · ' + escapeHtml(optionTitle(node.text, node.choice)) : ''}</p>`
         : '';
-      return `      <article class="node-text sample-node" id="node-${n + 1}">${renderMarkdown(node.text)}</article>\n      ${chose}`;
+      return `      <article class="node-text sample-node" id="node-${n + 1}">${renderNode(node.text)}</article>\n      ${chose}`;
     })
     .join('\n');
   // 每页推荐 5 个别的人生，按位置轮换，让每个页面都有内链

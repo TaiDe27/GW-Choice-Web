@@ -69,6 +69,7 @@ const el = {
   signinClose: document.getElementById('signin-close'),
   signinModalBox: document.getElementById('signin-modal-box'),
   signinTip: document.getElementById('signin-tip'),
+  signinDesc: document.getElementById('signin-desc'),
   feedback: document.getElementById('feedback'),
   lifeScreen: document.getElementById('life-screen'),
   welcomeTip: document.getElementById('welcome-tip'),
@@ -184,7 +185,7 @@ function liveText(onFirst) {
       if (!frame) {
         frame = requestAnimationFrame(() => {
           frame = 0;
-          el.nodeText.innerHTML = renderMarkdown(text);
+          el.nodeText.innerHTML = renderNode(text);
         });
       }
     },
@@ -325,9 +326,13 @@ function showSigninTip(msg) {
   el.signinTip.hidden = !msg;
 }
 
-function openSignin(key) {
-  track('sign_in_prompt');
+// reason 为 'feedback' 时是访客点了发送意见；否则是访客做第 2 次选择
+function openSignin(key, reason) {
+  track('sign_in_prompt', { reason: reason || 'choice' });
   state.pendingKey = key || '';
+  el.signinDesc.textContent = reason === 'feedback'
+    ? 'Sign in with Google to send your feedback and read our replies. Your message will stay in the box.'
+    : 'Sign in with Google to save your life and keep going. Your next 2 choices are free.';
   showSigninTip('');
   el.signinModal.hidden = false;
   drawGoogleButton(el.signinModalBox);
@@ -511,7 +516,7 @@ el.continueBtn.addEventListener('click', () => {
 
 // scrollTop 为 false 时保持当前滚动位置（流式生成结束时用户可能正在往下读）
 function renderState(life, scrollTop) {
-  el.nodeText.innerHTML = renderMarkdown(life.text);
+  el.nodeText.innerHTML = renderNode(life.text);
   el.lifeTip.hidden = true;
   renderCreditLine();
   if (scrollTop !== false) window.scrollTo(0, 0); // Scroll back to the top after rendering a new node
@@ -1093,6 +1098,11 @@ el.feedbackInput.addEventListener('input', updateFeedbackCount);
 el.feedbackSend.addEventListener('click', () => {
   const text = el.feedbackInput.value.trim();
   if (!text || el.feedbackSend.disabled) return;
+  // 访客也能写意见，发送前先登录，输入的内容保留
+  if (!state.idToken) {
+    openSignin('', 'feedback');
+    return;
+  }
   if ([...text].length > FEEDBACK_MAX) {
     showFeedbackTip('Please keep it under ' + FEEDBACK_MAX + ' characters.');
     return;

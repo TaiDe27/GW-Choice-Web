@@ -10,7 +10,7 @@ function cleanLine(line) {
 
 // 从节点原文里取出：第一行（宇宙编号 · 节点）、标题、地点、最长的一段剧情
 function nodeSummary(text) {
-  const lines = text.split('\n').map(cleanLine).filter(Boolean);
+  const lines = (typeof cleanNodeText === 'function' ? cleanNodeText(text) : text).split('\n').map(cleanLine).filter(Boolean);
   const headerAt = Math.max(0, lines.findIndex(l => l.includes('∞')));
   const header = lines[headerAt] || 'GW: Choice';
   const title = (lines[headerAt + 1] || '').replace(/^(本节点的剧情标题|title)[:：]\s*/i, '');
