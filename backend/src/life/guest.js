@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const { DeleteCommand, GetCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
 const { FIRST_PROMPT, generateNode } = require('./engine');
+const { countFriend, validCode } = require('./referral');
 const {
   ddb,
   STATE_TABLE_NAME,
@@ -59,7 +60,8 @@ async function checkTrial(apiEvent) {
 
 // 访客开局：生成成功后，在同一个事务里记下指纹和 IP 并保存人生；生成失败不消耗试玩机会
 async function startGuest(apiEvent, onDelta) {
-  const keys = trialKeys(apiEvent, readBody(apiEvent).fingerprint);
+  const body = readBody(apiEvent);
+  const keys = trialKeys(apiEvent, body.fingerprint);
   if (!keys || !process.env.GUEST_SECRET || (await trialUsed(keys))) return failBody('TRIAL_USED', TRIAL_USED);
 
   const guestId = crypto.randomUUID();
@@ -67,6 +69,9 @@ async function startGuest(apiEvent, onDelta) {
   const messages = [{ role: 'user', content: FIRST_PROMPT }];
   const text = await generateNode(userId, messages, onDelta);
   const life = { nodeIndex: 1, messages: messages.concat({ role: 'assistant', content: text }), summary: '', usingSummary: false };
+  // 通过邀请链接来的访客：登录后才算作邀请人的有效好友
+  const referredBy = validCode(body.ref);
+  if (referredBy) life.referredBy = referredBy;
 
   const createdAt = Date.now();
   try {
@@ -93,7 +98,11 @@ async function claimGuest(userId, apiEvent) {
 
   const removeGuest = { Delete: { TableName: STATE_TABLE_NAME, Key: { userId: guestUserId } } };
   if (guestLife && !own) {
+    const referredBy = guestLife.referredBy;
+    delete guestLife.referredBy;
     await ddb.send(new TransactWriteCommand({ TransactItems: [{ Put: lifePut(userId, guestLife, null) }, removeGuest] }));
+    // 新设备、新网络上的访客试玩，用还没有人生的账号登录：算作邀请人的有效好友
+    if (referredBy) await countFriend(userId, referredBy);
   } else if (guestLife) {
     await ddb.send(new DeleteCommand(removeGuest.Delete));
   }

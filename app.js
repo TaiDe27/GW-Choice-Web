@@ -2,21 +2,35 @@
 const PAYWALL_NODE_INDEX = 4; // 前 3 次选择免费，需与后端一致
 const GUEST_NODE_LIMIT = 2; // 访客只能做第 1 次选择，第 2 次选择前要登录，需与后端一致
 const GUEST_KEY = 'gwGuestToken';
+const REF_KEY = 'gwRef'; // 打开邀请链接（?ref=邀请码）时记下，访客开局时带给服务器
+
+function storage(key, value) {
+  try {
+    if (value === undefined) return localStorage.getItem(key);
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch (err) {
+    return null; // 无法使用 localStorage 时，只在这次打开页面期间有效
+  }
+  return null;
+}
+
+(function rememberReferral() {
+  const params = new URLSearchParams(location.search);
+  const ref = params.get('ref');
+  if (!ref) return;
+  if (/^[a-z0-9]{8}$/.test(ref)) storage(REF_KEY, ref);
+  params.delete('ref');
+  history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash);
+})();
 
 const COUNTDOWN_SECONDS = 5; // 流式输出时文字约 3 秒开始出现，等待页随之关闭
 const PHRASE_SECONDS = 2;
 
-function readGuestToken() {
-  try {
-    return localStorage.getItem(GUEST_KEY);
-  } catch (err) {
-    return null;
-  }
-}
 
 const state = {
   idToken: null,
-  guestToken: readGuestToken(), // 访客试玩的身份，登录合并后清除
+  guestToken: storage(GUEST_KEY), // 访客试玩的身份，登录合并后清除
   lifeState: null,
   loading: false,
   pendingKey: '',
@@ -58,6 +72,10 @@ const el = {
   subStatus: document.getElementById('sub-status'),
   cancelSubBtn: document.getElementById('cancel-sub-btn'),
   creditLine: document.getElementById('credit-line'),
+  inviteBox: document.getElementById('invite-box'),
+  inviteLink: document.getElementById('invite-link'),
+  inviteCopy: document.getElementById('invite-copy'),
+  inviteProgress: document.getElementById('invite-progress'),
   centerToast: document.getElementById('center-toast'),
   feedbackThread: document.getElementById('feedback-thread'),
   feedbackInput: document.getElementById('feedback-input'),
@@ -71,12 +89,7 @@ const el = {
 
 function setGuestToken(token) {
   state.guestToken = token;
-  try {
-    if (token) localStorage.setItem(GUEST_KEY, token);
-    else localStorage.removeItem(GUEST_KEY);
-  } catch (err) {
-    // 无法使用 localStorage 时，只在这次打开页面期间有效
-  }
+  storage(GUEST_KEY, token);
 }
 
 // 已登录用 Google ID token；否则用访客 token；都没有时不带（访客开局）
@@ -423,7 +436,7 @@ el.continueBtn.addEventListener('click', () => {
   // 没登录也没有访客身份时是访客开局，要带上指纹
   const guestStart = !state.idToken && !state.guestToken;
   Promise.resolve(guestStart ? window.getFingerprint() : null)
-    .then(fingerprint => streamApi('/start', guestStart ? { fingerprint } : {}, live.onDelta))
+    .then(fingerprint => streamApi('/start', guestStart ? { fingerprint, ref: storage(REF_KEY) } : {}, live.onDelta))
     .then(result => {
       live.stop();
       if (result.code === 'TRIAL_USED') {
@@ -436,7 +449,10 @@ el.continueBtn.addEventListener('click', () => {
       if (!result.ok) {
         throw new Error(result.message || 'Birth failed, please try again');
       }
-      if (result.guestToken) setGuestToken(result.guestToken);
+      if (result.guestToken) {
+        setGuestToken(result.guestToken);
+        storage(REF_KEY, null);
+      }
 
       state.lifeState = result.life;
       showLifeScreen();
@@ -779,6 +795,7 @@ function openPaywall(key, fresh) {
   showStoreTip('');
   el.paywall.hidden = false;
   renderStore();
+  loadReferral();
   if (fresh) return;
   fetchAccount().catch(err => {
     console.error(err);
@@ -795,6 +812,43 @@ function unlockAndContinue() {
   el.paywall.hidden = true;
   requestNextNode(state.pendingKey);
 }
+
+// ---- 邀请好友：凑满 4 个有效好友得 10 个节点，最多 5 次（以服务器为准） ----
+function renderReferral(r) {
+  el.inviteLink.value = location.origin + '/?ref=' + r.code;
+  el.inviteProgress.textContent =
+    r.rewards >= r.maxRewards
+      ? 'You have earned all ' + r.maxRewards + ' rewards (' + r.maxRewards * r.nodesPerReward + ' nodes). Thank you!'
+      : (r.friends % r.friendsPerReward) + ' / ' + r.friendsPerReward + ' friends joined · ' + r.rewards + ' / ' + r.maxRewards + ' rewards earned';
+  el.inviteBox.hidden = false;
+}
+
+function loadReferral() {
+  if (!state.idToken) return;
+  streamApi('/referral', {}, () => {})
+    .then(result => {
+      if (result.ok) renderReferral(result);
+    })
+    .catch(err => console.error(err));
+}
+
+el.inviteCopy.addEventListener('click', () => {
+  const link = el.inviteLink.value;
+  if (!link) return;
+  const done = () => {
+    el.inviteCopy.textContent = 'Copied';
+    setTimeout(() => (el.inviteCopy.textContent = 'Copy'), 2000);
+  };
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(link).then(done, () => {
+      el.inviteLink.select();
+    });
+  } else {
+    el.inviteLink.select();
+    document.execCommand('copy');
+    done();
+  }
+});
 
 el.paywallClose.addEventListener('click', () => {
   el.paywall.hidden = true;

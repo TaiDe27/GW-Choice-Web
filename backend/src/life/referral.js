@@ -1,0 +1,121 @@
+// backend/src/life/referral.js
+// 邀请好友：每凑满 4 个有效好友，邀请人得 10 个节点，每个账号最多 5 次。
+// 有效好友：通过邀请链接开始访客试玩（已通过指纹 + IP 终身一次的检查，即新设备、新网络），
+// 并用一个还没有人生的 Google 账号登录；每个账号只能被算一次。
+// ReferralTable（key）：
+//   'code#<邀请码>'   -> { userId }                 邀请码属于谁
+//   'user#<userId>'   -> { code, friends, rewards } 邀请人的进度
+//   'friend#<userId>' -> { referrer, createdAt }     这个账号已被算作谁的好友
+const crypto = require('crypto');
+const { GetCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
+const { ddb, isGuest, failBody } = require('./common');
+
+const REFERRAL_TABLE_NAME = process.env.REFERRAL_TABLE_NAME;
+const ENTITLEMENT_TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
+const FRIENDS_PER_REWARD = 4;
+const NODES_PER_REWARD = 10;
+const MAX_REWARDS = 5;
+const CODE = /^[a-z0-9]{8}$/;
+const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+async function getKey(key) {
+  const res = await ddb.send(new GetCommand({ TableName: REFERRAL_TABLE_NAME, Key: { key }, ConsistentRead: true }));
+  return res.Item;
+}
+
+function randomCode() {
+  return Array.from(crypto.randomBytes(8), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
+}
+
+function isConditionFailure(err) {
+  return err.name === 'ConditionalCheckFailedException' || err.name === 'TransactionCanceledException';
+}
+
+function progress(record) {
+  return {
+    ok: true,
+    code: record.code,
+    friends: record.friends || 0,
+    rewards: record.rewards || 0,
+    friendsPerReward: FRIENDS_PER_REWARD,
+    nodesPerReward: NODES_PER_REWARD,
+    maxRewards: MAX_REWARDS
+  };
+}
+
+// 第一次查询时生成邀请码
+async function getReferral(userId) {
+  if (isGuest(userId)) return failBody('AUTH_REQUIRED', 'Please sign in with Google.');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const existing = await getKey('user#' + userId);
+    if (existing) return progress(existing);
+    const code = randomCode();
+    const record = { key: 'user#' + userId, code, friends: 0, rewards: 0, createdAt: Date.now() };
+    try {
+      await ddb.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            { Put: { TableName: REFERRAL_TABLE_NAME, Item: { key: 'code#' + code, userId }, ConditionExpression: 'attribute_not_exists(#k)', ExpressionAttributeNames: { '#k': 'key' } } },
+            { Put: { TableName: REFERRAL_TABLE_NAME, Item: record, ConditionExpression: 'attribute_not_exists(#k)', ExpressionAttributeNames: { '#k': 'key' } } }
+          ]
+        })
+      );
+      return progress(record);
+    } catch (err) {
+      if (!isConditionFailure(err)) throw err; // 邀请码撞了或另一个请求刚生成过，重试
+    }
+  }
+  throw new Error('Could not create an invite code');
+}
+
+function validCode(code) {
+  return typeof code === 'string' && CODE.test(code) ? code : null;
+}
+
+// 访客登录合并后调用：friendUserId 是刚登录、之前没有人生的 Google 账号。失败只记日志，不影响登录
+async function countFriend(friendUserId, code) {
+  try {
+    const owner = validCode(code) && (await getKey('code#' + code));
+    if (!owner || owner.userId === friendUserId) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const record = await getKey('user#' + owner.userId);
+      if (!record) return;
+      const friends = (record.friends || 0) + 1;
+      const rewards = record.rewards || 0;
+      const reward = friends % FRIENDS_PER_REWARD === 0 && rewards < MAX_REWARDS;
+      const items = [
+        { Put: { TableName: REFERRAL_TABLE_NAME, Item: { key: 'friend#' + friendUserId, referrer: owner.userId, createdAt: Date.now() }, ConditionExpression: 'attribute_not_exists(#k)', ExpressionAttributeNames: { '#k': 'key' } } },
+        {
+          Update: {
+            TableName: REFERRAL_TABLE_NAME,
+            Key: { key: 'user#' + owner.userId },
+            UpdateExpression: 'SET friends = :friends, rewards = :rewards',
+            ConditionExpression: 'friends = :old',
+            ExpressionAttributeValues: { ':friends': friends, ':rewards': rewards + (reward ? 1 : 0), ':old': record.friends || 0 }
+          }
+        }
+      ];
+      if (reward) {
+        items.push({
+          Update: {
+            TableName: ENTITLEMENT_TABLE_NAME,
+            Key: { userId: owner.userId, productId: 'account' },
+            UpdateExpression: 'SET credits = if_not_exists(credits, :zero) + :n, updatedAt = :now',
+            ExpressionAttributeValues: { ':zero': 0, ':n': NODES_PER_REWARD, ':now': Date.now() }
+          }
+        });
+      }
+      try {
+        await ddb.send(new TransactWriteCommand({ TransactItems: items }));
+        return;
+      } catch (err) {
+        if (!isConditionFailure(err)) throw err;
+        if (await getKey('friend#' + friendUserId)) return; // 已经算过
+      }
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+module.exports = { getReferral, countFriend, validCode };

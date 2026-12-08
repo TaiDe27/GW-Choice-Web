@@ -6,8 +6,9 @@ const { failBody, runForUser } = require('./common');
 const { startLife } = require('./start');
 const { nextNode } = require('./next');
 const { checkTrial, startGuest, claimGuest } = require('./guest');
+const { getReferral } = require('./referral');
 
-const ROUTES = { '/start': startLife, '/next': nextNode, '/claim': claimGuest };
+const ROUTES = { '/start': startLife, '/next': nextNode, '/claim': claimGuest, '/referral': getReferral };
 
 // 不需要登录的接口，出错时同样转成错误结果
 async function runOpen(handler) {

@@ -88,6 +88,18 @@ Resources:
         AttributeName: expiresAt
         Enabled: true
 
+  # 邀请好友：邀请码、邀请人进度、已被算作好友的账号
+  ReferralTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: key
+          KeyType: HASH
+
   # 访客试玩记录：浏览器指纹和 IP 的 HMAC 哈希，终身只能试玩一次
   TrialTable:
     Type: AWS::DynamoDB::Table
@@ -158,6 +170,7 @@ Resources:
           STATE_TABLE_NAME: !Ref LifeStateTable
           ENTITLEMENT_TABLE_NAME: !Ref EntitlementTable
           TRIAL_TABLE_NAME: !Ref TrialTable
+          REFERRAL_TABLE_NAME: !Ref ReferralTable
           GUEST_SECRET: !Ref GuestSecret
       Policies:
         - DynamoDBCrudPolicy:
@@ -167,6 +180,8 @@ Resources:
             TableName: !Ref EntitlementTable
         - DynamoDBCrudPolicy:
             TableName: !Ref TrialTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ReferralTable
       FunctionUrlConfig:
         AuthType: NONE
         InvokeMode: RESPONSE_STREAM
