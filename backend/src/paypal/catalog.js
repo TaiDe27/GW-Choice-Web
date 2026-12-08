@@ -1,5 +1,5 @@
 // backend/src/paypal/catalog.js
-// 商品目录：3 个自动续费套餐 + Lifetime + 2 个加购包。买到的节点都永久有效
+// 商品目录：一次性商品（在售）+ 自动续费套餐（代码保留，PayPal 开通订阅前不配置计划 ID 即不可用）。买到的节点都永久有效
 // 套餐的 PayPal 计划 ID 由部署参数传入（Sandbox 与 Live 不同），用 backend/scripts/create-paypal-plans.js 创建
 
 const PLANS = {
@@ -8,11 +8,13 @@ const PLANS = {
   yearly: { name: 'Yearly', price: '99.99', nodes: 126, interval: { unit: 'DAY', count: 365 }, planId: process.env.PAYPAL_PLAN_YEARLY }
 };
 
-// subscriberOnly：只有自动续费订阅生效中、或买过 Lifetime 的用户能买；once：每个账号只能买一次
+// once：每个账号只能买一次；subscriberOnly：只有订阅生效中或买过 Lifetime 的用户能买（目前没有这类商品）
+// 目前在售的都是一次性商品（PayPal 账户暂未开通订阅）；1 Week / 1 Month / 1 Year 可以重复购买
 const ONE_TIME = {
-  lifetime: { name: 'Lifetime', price: '199.00', nodes: 350, once: true },
-  topup10: { name: '10 nodes', price: '9.99', nodes: 10, subscriberOnly: true },
-  topup20: { name: '20 nodes', price: '19.99', nodes: 20, subscriberOnly: true }
+  week: { name: '1 Week', price: '9.99', nodes: 10 },
+  month: { name: '1 Month', price: '19.99', nodes: 23 },
+  year: { name: '1 Year', price: '99.99', nodes: 126 },
+  lifetime: { name: 'Lifetime', price: '199.00', nodes: 350, once: true }
 };
 
 const CURRENCY = 'USD';

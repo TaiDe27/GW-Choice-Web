@@ -6,5 +6,5 @@ window.APP_CONFIG = {
   GOOGLE_CLIENT_ID: '916572517697-6avvtcl5p439o2vui3nqu1mog8hpb46k.apps.googleusercontent.com',
   GA_MEASUREMENT_ID: 'G-3348DGW3VL', // Google Analytics 4 的 Measurement ID（G-XXXXXXXXXX，公开信息）；留空则不加载统计
   APPLE_CLIENT_ID: 'com.starseateam.gw.web', // Sign in with Apple 的 Services ID（公开信息）
-  PAYPAL_CLIENT_ID: 'AUHBEZcGXFnClqMaz9GWM_1x8iQiBDr95AjaOsSYzzCRwqrqRBhSWFmXgcdrNUfRJ7KlbEwbWUTsX-Qj' // 待 PayPal 账号就绪后填入 Sandbox/Live 的 Client ID（公开信息，可放前端）
+  PAYPAL_CLIENT_ID: 'BAAgxf74MCnNwMtMggmXmRD6BMO4ws3kqMc5PQgpqkDcdLLT0Y36lnaVJHho25b6jJ-A3xFmYa6aOvTzh4' // 待 PayPal 账号就绪后填入 Sandbox/Live 的 Client ID（公开信息，可放前端）
 };

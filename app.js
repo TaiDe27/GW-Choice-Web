@@ -91,10 +91,6 @@ const el = {
   paywallTitle: document.getElementById('paywall-title'),
   storeBalance: document.getElementById('store-balance'),
   planList: document.getElementById('plan-list'),
-  topupBox: document.getElementById('topup-box'),
-  topupList: document.getElementById('topup-list'),
-  subStatus: document.getElementById('sub-status'),
-  cancelSubBtn: document.getElementById('cancel-sub-btn'),
   creditLine: document.getElementById('credit-line'),
   shareBtn: document.getElementById('share-btn'),
   shareModal: document.getElementById('share-modal'),
@@ -712,17 +708,14 @@ function choose(key) {
 el.choiceA.addEventListener('click', () => choose('A'));
 el.choiceB.addEventListener('click', () => choose('B'));
 
-// ---- 收费框：自动续费套餐、Lifetime、加购包（仅订阅用户）；买到的节点永久有效 ----
+// ---- 收费框：4 个一次性商品（1 Week / 1 Month / 1 Year / Lifetime）；买到的节点永久有效 ----
 // 价格和节点数只用于展示，以服务器为准（backend/src/paypal/catalog.js）
 const PRODUCTS = {
-  weekly: { kind: 'plan', name: 'Weekly', price: '$9.99', detail: '10 nodes · renews every week' },
-  monthly: { kind: 'plan', name: 'Monthly', price: '$19.99', detail: '23 nodes · renews every 30 days', save: 'Save 10%' },
-  yearly: { kind: 'plan', name: 'Yearly', price: '$99.99', detail: '126 nodes · renews every 365 days', save: 'Save 20%' },
-  lifetime: { kind: 'once', name: 'Lifetime', price: '$199.00', detail: '350 nodes · one-time payment', save: 'Save 43%' },
-  topup10: { kind: 'once', name: '10 nodes', price: '$9.99', detail: 'One-time', topup: true },
-  topup20: { kind: 'once', name: '20 nodes', price: '$19.99', detail: 'One-time', topup: true }
+  week: { name: '1 Week', price: '$9.99', detail: '10 nodes · one-time payment' },
+  month: { name: '1 Month', price: '$19.99', detail: '23 nodes · one-time payment', save: 'Save 10%' },
+  year: { name: '1 Year', price: '$99.99', detail: '126 nodes · one-time payment', save: 'Save 20%' },
+  lifetime: { name: 'Lifetime', price: '$199.00', detail: '350 nodes · one-time payment', save: 'Save 43%' }
 };
-const ACTIVATION_RETRIES = 10;
 
 function showStoreTip(msg) {
   el.storeTip.textContent = msg;
@@ -767,33 +760,16 @@ function renderCreditLine() {
   el.creditLine.hidden = false;
 }
 
-// 加购包只对订阅生效中或买过 Lifetime 的用户开放
-function canBuyExtra() {
-  const account = state.account;
-  return !!account && (account.lifetime || !!(account.subscription && account.subscription.status === 'ACTIVE'));
-}
-
 // 当前账号不能选这个商品时返回原因（卡片置灰）
 function unavailableReason(key) {
-  const account = state.account || {};
-  if (account.subscription && account.subscription.plan === key) return 'Current plan';
-  if (key === 'lifetime' && account.lifetime) return 'Owned';
-  return '';
+  return key === 'lifetime' && state.account && state.account.lifetime ? 'Owned' : '';
 }
 
-// 已有订阅时选了别的套餐：新套餐开始后自动取消原订阅
-function switchNotice(key) {
-  const sub = state.account && state.account.subscription;
-  if (PRODUCTS[key].kind !== 'plan' || !sub) return '';
-  return 'Your ' + PRODUCTS[sub.plan].name + ' subscription will be cancelled automatically after ' +
-    PRODUCTS[key].name + ' starts. Nodes you already have are kept.';
-}
-
-// Weekly 一行的最右边放邀请好友按钮（不能嵌在卡片按钮里，所以叠在卡片上面）
+// 1 Week 一行的最右边放邀请好友按钮（不能嵌在卡片按钮里，所以叠在卡片上面）
 function productCard(key) {
   const product = PRODUCTS[key];
   const reason = unavailableReason(key);
-  const withInvite = key === 'weekly' && isSignedIn();
+  const withInvite = key === 'week' && isSignedIn();
   const card = document.createElement('button');
   card.type = 'button';
   card.className = 'product' + (state.selected === key ? ' selected' : '') + (withInvite ? ' with-invite' : '');
@@ -854,22 +830,9 @@ function renderStore() {
     : '';
 
   if (state.selected && unavailableReason(state.selected)) state.selected = '';
-  if (state.selected && PRODUCTS[state.selected].topup && !canBuyExtra()) state.selected = '';
 
   el.planList.innerHTML = '';
-  ['weekly', 'monthly', 'yearly', 'lifetime'].forEach(key => el.planList.appendChild(productCard(key)));
-  el.topupBox.hidden = !canBuyExtra();
-  el.topupList.innerHTML = '';
-  if (canBuyExtra()) ['topup10', 'topup20'].forEach(key => el.topupList.appendChild(productCard(key)));
-
-  const sub = account && account.subscription;
-  el.cancelSubBtn.hidden = !sub || sub.status === 'APPROVED';
-  el.subStatus.hidden = !sub;
-  if (sub) {
-    const next = sub.nextBillingTime ? new Date(sub.nextBillingTime).toLocaleDateString() : '';
-    el.subStatus.textContent =
-      PRODUCTS[sub.plan].name + ' plan · ' + (sub.status === 'ACTIVE' ? (next ? 'renews ' + next : 'active') : sub.status.toLowerCase());
-  }
+  Object.keys(PRODUCTS).forEach(key => el.planList.appendChild(productCard(key)));
   renderPaypalButtons();
 }
 
@@ -909,9 +872,9 @@ function renderReferral(r) {
     r.rewards >= r.maxRewards
       ? 'You have claimed all ' + r.maxRewards + ' rewards (' + r.maxRewards * r.nodesPerReward + ' nodes). Thank you!'
       : r.claimable > 0
-        ? '4 of 4 friends joined. Tap Claim free week on the Weekly row to get 10 nodes.'
+        ? '4 of 4 friends joined. Tap Claim free week on the 1 Week row to get 10 nodes.'
         : r.progress + ' of ' + r.friendsPerReward + ' friends joined · ' + r.rewards + ' of ' + r.maxRewards + ' rewards claimed';
-  if (!el.paywall.hidden) renderStore(); // 更新 Weekly 一行的邀请按钮
+  if (!el.paywall.hidden) renderStore(); // 更新 1 Week 一行的邀请按钮
 }
 
 // 领取 10 个节点；成功后更新余额和邀请进度
@@ -974,26 +937,23 @@ el.creditLine.addEventListener('click', () => {
   if (!state.loading) openPaywall('');
 });
 
-// 一次性付款和订阅要求不同的 SDK 参数，分别以不同的命名空间加载
-const sdkLoads = {};
-function loadPaypalSdk(kind) {
+// PayPal SDK 只加载一次（一次性付款）
+let sdkLoad = null;
+function loadPaypalSdk() {
   if (!window.APP_CONFIG.PAYPAL_CLIENT_ID) return Promise.reject(new Error('PayPal is not configured yet'));
-  const namespace = kind === 'plan' ? 'paypalSubscription' : 'paypalOnce';
-  if (!sdkLoads[kind]) {
-    sdkLoads[kind] = new Promise((resolve, reject) => {
+  if (!sdkLoad) {
+    sdkLoad = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = 'https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(window.APP_CONFIG.PAYPAL_CLIENT_ID) +
-        '&currency=USD' + (kind === 'plan' ? '&vault=true&intent=subscription' : '&intent=capture');
-      script.dataset.namespace = namespace;
-      script.onload = () => resolve(window[namespace]);
+      script.src = 'https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(window.APP_CONFIG.PAYPAL_CLIENT_ID) + '&currency=USD&intent=capture';
+      script.onload = () => resolve(window.paypal);
       script.onerror = () => {
-        delete sdkLoads[kind];
+        sdkLoad = null;
         reject(new Error('Failed to load PayPal'));
       };
       document.head.appendChild(script);
     });
   }
-  return sdkLoads[kind];
+  return sdkLoad;
 }
 
 function storeRequest(path, body) {
@@ -1001,21 +961,6 @@ function storeRequest(path, body) {
     if (!result.ok) throw new Error(result.message || 'Something went wrong, please try again');
     return result;
   });
-}
-
-// 订阅批准后第一期扣款可能要几秒才到账，到账前反复查询
-function waitForActivation(subscriptionId, creditsBefore) {
-  let tries = 0;
-  const check = result => {
-    applyAccount(result);
-    if (state.account.credits > creditsBefore) return unlockAndContinue();
-    if (++tries >= ACTIVATION_RETRIES) {
-      showStoreTip('Your subscription is active. Your nodes may take a few minutes to arrive; tap Restore Purchase to check.');
-      return;
-    }
-    return new Promise(r => setTimeout(r, 3000)).then(() => storeRequest('/paypal/activate-subscription', { subscriptionId })).then(check);
-  };
-  return storeRequest('/paypal/activate-subscription', { subscriptionId }).then(check);
 }
 
 function trackPurchase(key, transactionId) {
@@ -1029,26 +974,10 @@ function trackPurchase(key, transactionId) {
 }
 
 function paypalOptions(key) {
-  const product = PRODUCTS[key];
   const onError = err => {
     console.error(err);
     showStoreTip(err.message || 'Payment failed, please try again.');
   };
-  if (product.kind === 'plan') {
-    return {
-      style: { label: 'subscribe' },
-      createSubscription: () => storeRequest('/paypal/create-subscription', { plan: key }).then(r => r.subscriptionId),
-      onApprove: data => {
-        showStoreTip('Activating your subscription…');
-        trackPurchase(key, data.subscriptionID);
-        return waitForActivation(data.subscriptionID, state.account ? state.account.credits : 0).catch(err => {
-          console.error(err);
-          showStoreTip('We could not confirm your subscription yet. Tap Restore Purchase in a minute. Please do not subscribe again.');
-        });
-      },
-      onError
-    };
-  }
   return {
     createOrder: () => storeRequest('/paypal/create-order', { product: key }).then(r => r.orderId),
     onApprove: data =>
@@ -1069,23 +998,21 @@ function paypalOptions(key) {
 // 只在选中的商品变化时重新渲染 PayPal 按钮
 function renderPaypalButtons() {
   const key = state.selected;
-  const notice = key && switchNotice(key);
-  if (state.renderedFor === key + notice) return;
-  state.renderedFor = key + notice;
+  if (state.renderedFor === key) return;
+  state.renderedFor = key;
   el.paypalButtonContainer.innerHTML = '';
-  if (!key || notice) {
+  if (!key) {
     const hint = document.createElement('p');
     hint.className = 'store-hint';
-    hint.textContent = notice || 'Choose an option above.';
+    hint.textContent = 'Choose an option above.';
     el.paypalButtonContainer.appendChild(hint);
-    if (!key) return;
+    return;
   }
-  const rendered = state.renderedFor;
   const buttons = document.createElement('div');
   el.paypalButtonContainer.appendChild(buttons);
-  loadPaypalSdk(PRODUCTS[key].kind)
+  loadPaypalSdk()
     .then(sdk => {
-      if (state.renderedFor !== rendered) return; // 等 SDK 加载时用户已换了选项
+      if (state.renderedFor !== key) return; // 等 SDK 加载时用户已换了选项
       return sdk.Buttons(paypalOptions(key)).render(buttons);
     })
     .catch(err => {
@@ -1094,20 +1021,6 @@ function renderPaypalButtons() {
       showStoreTip('Payments are not available right now. Please try again later.');
     });
 }
-
-el.cancelSubBtn.addEventListener('click', () => {
-  if (!window.confirm('Cancel your subscription? It will not renew. Nodes you already have are kept.')) return;
-  showStoreTip('');
-  storeRequest('/paypal/cancel-subscription')
-    .then(result => {
-      applyAccount(result);
-      showStoreTip('Your subscription has been cancelled. Your nodes are kept.');
-    })
-    .catch(err => {
-      console.error(err);
-      showStoreTip(err.message);
-    });
-});
 
 el.restoreBtn.addEventListener('click', () => {
   showStoreTip('');
