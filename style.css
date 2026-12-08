@@ -53,6 +53,66 @@ body {
   animation-delay: -3s;
 }
 
+/* 首页下方的介绍和常见问题：只跟首页一起显示 */
+#welcome-screen[hidden] + .about {
+  display: none;
+}
+
+.about {
+  padding: 56px 24px 72px;
+  font-family: var(--serif);
+}
+
+.about-inner {
+  max-width: 640px;
+  margin: 0 auto;
+  font-size: 19px;
+  line-height: 1.7;
+  color: rgba(233, 237, 247, 0.85);
+}
+
+.about h2 {
+  margin: 40px 0 12px;
+  font-weight: 500;
+  font-size: 28px;
+  color: var(--gold);
+}
+
+.about h2:first-child {
+  margin-top: 0;
+}
+
+.about-steps {
+  padding-left: 22px;
+}
+
+.about-steps li {
+  margin-bottom: 8px;
+}
+
+.about a {
+  color: var(--ice);
+}
+
+.about-links {
+  margin-top: 24px;
+}
+
+.faq-item {
+  border-bottom: 1px solid rgba(233, 237, 247, 0.15);
+  padding: 12px 0;
+}
+
+.faq-item summary {
+  cursor: pointer;
+  color: var(--ice);
+  font-size: 20px;
+}
+
+.faq-item p {
+  margin: 8px 0 0;
+}
+
 #welcome-screen,
 #intro-screen {
   flex-direction: column;

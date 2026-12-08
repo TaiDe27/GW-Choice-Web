@@ -1,0 +1,148 @@
+/* lives.css：示例人生页面（/lives/），在 style.css 基础上的排版 */
+.sample-body {
+  background: #faf9f7;
+}
+
+.sample {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.sample-nav {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  font-size: 15px;
+}
+
+.sample-nav a,
+.sample-more a,
+.sample-footer a {
+  color: #007aff;
+  text-decoration: none;
+}
+
+.sample-header {
+  margin-bottom: 24px;
+}
+
+.sample-kicker {
+  margin: 0 0 6px;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #8a6d1f;
+}
+
+.sample-header h1 {
+  margin: 0 0 12px;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 500;
+  font-size: 40px;
+  line-height: 1.15;
+  color: #24243e;
+}
+
+.sample-intro {
+  margin: 0;
+  color: #666;
+  line-height: 1.6;
+}
+
+.sample-node {
+  margin-bottom: 16px;
+  background: #fff;
+  border-radius: 16px;
+}
+
+.sample-choice {
+  margin: 0 0 16px;
+  text-align: center;
+  color: #555;
+}
+
+.sample-cta {
+  margin: 36px 0;
+  padding: 36px 24px;
+  border-radius: 20px;
+  text-align: center;
+  font-family: var(--serif);
+}
+
+.sample-cta p {
+  margin: 0 auto 10px;
+  max-width: 480px;
+  font-size: 19px;
+  line-height: 1.6;
+  color: rgba(233, 237, 247, 0.8);
+}
+
+.sample-cta .sample-cta-title {
+  font-size: 28px;
+  color: var(--ice);
+}
+
+.sample-cta-btn {
+  display: inline-block;
+  text-decoration: none;
+  animation: none;
+}
+
+.sample-more h2 {
+  font-size: 18px;
+  color: #24243e;
+}
+
+.sample-more li {
+  margin-bottom: 6px;
+}
+
+.sample-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sample-item a {
+  display: block;
+  margin-bottom: 12px;
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid #e4e2de;
+  border-radius: 14px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.sample-item a:hover {
+  border-color: #24243e;
+}
+
+.sample-item-title {
+  display: block;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 24px;
+  font-weight: 500;
+  color: #24243e;
+}
+
+.sample-item-meta {
+  display: block;
+  margin: 2px 0 6px;
+  font-size: 12px;
+  color: #8a6d1f;
+}
+
+.sample-item-text {
+  display: block;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #555;
+}
+
+.sample-footer {
+  margin-top: 32px;
+  text-align: center;
+  font-size: 13px;
+}
