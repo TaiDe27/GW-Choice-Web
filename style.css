@@ -59,8 +59,49 @@ body {
 }
 
 .about {
-  padding: 56px 24px 72px;
+  padding: 8px 24px 40px;
   font-family: var(--serif);
+}
+
+.about-summary {
+  display: block;
+  width: max-content;
+  margin: 0 auto;
+  padding: 6px 12px;
+  font-style: italic;
+  font-size: 16px;
+  color: rgba(233, 237, 247, 0.55);
+  cursor: pointer;
+  list-style: none;
+}
+
+.about-summary::-webkit-details-marker {
+  display: none;
+}
+
+.about-summary::after {
+  content: " ▾";
+  font-style: normal;
+}
+
+.about-details[open] > .about-summary {
+  margin-bottom: 28px;
+}
+
+.about-details[open] > .about-summary::after {
+  content: " ▴";
+}
+
+.about-summary:hover {
+  color: var(--ice);
+}
+
+.about-lead {
+  margin: -4px 0 12px;
+  font-weight: 400;
+  font-style: italic;
+  font-size: 20px;
+  color: var(--ice);
 }
 
 .about-inner {

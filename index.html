@@ -139,8 +139,6 @@
     <p id="welcome-tip" class="tip" hidden></p>
 
     <div class="legal-links">
-      <a href="#about">What is this?</a>
-      <span>·</span>
       <a href="lives/">Sample lives</a>
       <span>·</span>
       <a href="terms.html">Terms</a>
@@ -150,9 +148,12 @@
   </section>
 
   <!-- 首页下方的介绍和常见问题：供搜索引擎收录，内容需和上面的结构化数据（FAQPage）一致 -->
-  <section id="about" class="about cosmos" aria-labelledby="about-title">
-    <div class="about-inner">
-      <h2 id="about-title">An AI life simulator with no script</h2>
+  <section id="about" class="about cosmos" aria-label="About GW: Choice">
+    <!-- 默认折叠：保留首屏的神秘感；折叠内容仍在页面里，搜索引擎照常收录 -->
+    <details class="about-inner about-details">
+      <summary class="about-summary">Curious how it works?</summary>
+      <h2 id="about-title">Life in infinite and no Script</h2>
+      <h3 class="about-lead">An AI life simulator with no script</h3>
       <p>GW: Choice drops you into a new life somewhere in an infinite multiverse. You are seven years old, you have a body, a family or no family, a handful of resources and two secret items whose purpose you do not know yet. Then life happens, and you choose.</p>
       <p>Every chapter is written by AI from everything you have lived so far, so no two lives are ever the same. It is part interactive fiction, part text adventure, part mirror: a way to live another life and think about your own.</p>
 
@@ -196,7 +197,7 @@
           <p>Yes. Tap Share above your choices to turn the current moment of your life into an image with a link, ready to post anywhere.</p>
         </details>
       </div>
-    </div>
+    </details>
   </section>
 
   <!-- Intro screen: shown before the first node (guest trial or signed in without a saved life) -->
