@@ -11,6 +11,8 @@ const TABLE_NAME = process.env.FEEDBACK_TABLE_NAME;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const GITHUB_TOKEN = process.env.GITHUB_FEEDBACK_TOKEN;
 const GITHUB_REPO = process.env.GITHUB_FEEDBACK_REPO;
+// 访客（未登录试玩）也能发意见：访客 token 的签名方式和 life 函数一致（backend/src/life/common.js）
+const GUEST_SECRET = process.env.GUEST_SECRET;
 const MAX_CHARS = 1000;
 const MAX_PER_DAY = 10;
 const MAX_PAGES = 5; // 每页 100 条评论
@@ -110,9 +112,24 @@ async function send(userId, body) {
   return { messages: await loadThread(next.issueNumber) };
 }
 
+function verifyGuest(token) {
+  const [guestId, sig] = (token || '').split('.');
+  if (!GUEST_SECRET || !guestId || !sig) return null;
+  const expected = Buffer.from(crypto.createHmac('sha256', GUEST_SECRET).update('guest:' + guestId).digest('base64url'));
+  const given = Buffer.from(sig);
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected) ? guestId : null;
+}
+
+// Authorization: "Bearer <Google ID token>" 或 "Guest <访客 token>"；访客的 userId 为 "guest:<id>"
 async function verifyUser(apiEvent) {
   const headers = apiEvent.headers || {};
-  const token = (headers.authorization || headers.Authorization || '').replace(/^Bearer\s+/i, '').trim();
+  const auth = (headers.authorization || headers.Authorization || '').trim();
+  if (/^Guest\s+/i.test(auth)) {
+    const guestId = verifyGuest(auth.replace(/^Guest\s+/i, ''));
+    if (guestId) return 'guest:' + guestId;
+    throw new HttpError(401, 'Your session has expired. Please refresh the page.');
+  }
+  const token = auth.replace(/^Bearer\s+/i, '');
   try {
     const payload = token && (await googleClient.verifyIdToken({ idToken: token, audience: GOOGLE_CLIENT_ID })).getPayload();
     if (payload && payload.sub) return payload.sub;

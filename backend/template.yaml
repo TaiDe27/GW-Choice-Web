@@ -171,6 +171,7 @@ Resources:
           ENTITLEMENT_TABLE_NAME: !Ref EntitlementTable
           TRIAL_TABLE_NAME: !Ref TrialTable
           REFERRAL_TABLE_NAME: !Ref ReferralTable
+          FEEDBACK_TABLE_NAME: !Ref FeedbackTable
           GUEST_SECRET: !Ref GuestSecret
       Policies:
         - DynamoDBCrudPolicy:
@@ -182,6 +183,9 @@ Resources:
             TableName: !Ref TrialTable
         - DynamoDBCrudPolicy:
             TableName: !Ref ReferralTable
+        # 访客登录时把意见记录转到账号下
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FeedbackTable
       FunctionUrlConfig:
         AuthType: NONE
         InvokeMode: RESPONSE_STREAM
@@ -289,6 +293,7 @@ Resources:
           FEEDBACK_TABLE_NAME: !Ref FeedbackTable
           GITHUB_FEEDBACK_TOKEN: !Ref GithubFeedbackToken
           GITHUB_FEEDBACK_REPO: !Ref GithubFeedbackRepo
+          GUEST_SECRET: !Ref GuestSecret
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref FeedbackTable

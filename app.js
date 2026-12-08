@@ -69,7 +69,6 @@ const el = {
   signinClose: document.getElementById('signin-close'),
   signinModalBox: document.getElementById('signin-modal-box'),
   signinTip: document.getElementById('signin-tip'),
-  signinDesc: document.getElementById('signin-desc'),
   feedback: document.getElementById('feedback'),
   lifeScreen: document.getElementById('life-screen'),
   welcomeTip: document.getElementById('welcome-tip'),
@@ -256,12 +255,15 @@ function onGoogleSignIn(response) {
   el.signinLink.hidden = true;
   showWelcomeTip('');
   el.feedback.hidden = false;
-  // 有访客试玩时先把它转到账号下；否则读取账号的存档
-  if (state.guestToken) claimGuest();
-  else checkArchive();
+  // 有访客试玩时先把它（连同意见记录）转到账号下；否则读取账号的存档
+  if (state.guestToken) {
+    claimGuest();
+  } else {
+    checkArchive();
+    loadFeedback();
+  }
   // 余额只用于显示和提前判断是否弹收费框，失败不影响进入故事
   fetchAccount().catch(err => console.error(err));
-  loadFeedback();
 }
 
 function flashCenterToast(msg) {
@@ -280,6 +282,7 @@ function claimGuest() {
       if (!result.ok) throw new Error(result.message || 'Could not save your life, please try again.');
       setGuestToken(null);
       el.signinModal.hidden = true;
+      loadFeedback(); // 访客发过的意见已转到账号下
       if (!result.life) {
         checkArchive();
         return;
@@ -326,13 +329,9 @@ function showSigninTip(msg) {
   el.signinTip.hidden = !msg;
 }
 
-// reason 为 'feedback' 时是访客点了发送意见；否则是访客做第 2 次选择
-function openSignin(key, reason) {
-  track('sign_in_prompt', { reason: reason || 'choice' });
+function openSignin(key) {
+  track('sign_in_prompt');
   state.pendingKey = key || '';
-  el.signinDesc.textContent = reason === 'feedback'
-    ? 'Sign in with Google to send your feedback and read our replies. Your message will stay in the box.'
-    : 'Sign in with Google to save your life and keep going. Your next 2 choices are free.';
   showSigninTip('');
   el.signinModal.hidden = false;
   drawGoogleButton(el.signinModalBox);
@@ -748,9 +747,9 @@ function productCard(key) {
   const r = state.referral;
   const canClaim = !!r && r.claimable > 0;
   const lines = !r || (r.progress === 0 && r.rewards < r.maxRewards)
-    ? ['Invite 4 friends', 'Get 10 nodes']
+    ? ['Invite 4 friends', 'Get 1 week free']
     : canClaim
-      ? ['Claim 10 nodes', '4 of 4 friends']
+      ? ['Claim free week', '4 of 4 friends']
       : r.rewards >= r.maxRewards
         ? ['All rewards', 'claimed']
         : [r.progress + ' of ' + r.friendsPerReward, 'friends joined'];
@@ -837,7 +836,7 @@ function renderReferral(r) {
     r.rewards >= r.maxRewards
       ? 'You have claimed all ' + r.maxRewards + ' rewards (' + r.maxRewards * r.nodesPerReward + ' nodes). Thank you!'
       : r.claimable > 0
-        ? '4 of 4 friends joined. Tap Claim 10 nodes on the Weekly row.'
+        ? '4 of 4 friends joined. Tap Claim free week on the Weekly row to get 10 nodes.'
         : r.progress + ' of ' + r.friendsPerReward + ' friends joined · ' + r.rewards + ' of ' + r.maxRewards + ' rewards claimed';
   if (!el.paywall.hidden) renderStore(); // 更新 Weekly 一行的邀请按钮
 }
@@ -856,7 +855,7 @@ function claimReferral(button) {
         renderCreditLine();
         renderStore();
       }
-      showStoreTip(result.claimed ? '10 nodes added. Thank you for inviting your friends!' : '');
+      showStoreTip(result.claimed ? 'Your free week is here: 10 nodes added. Thank you for inviting your friends!' : '');
       fetchAccount().catch(err => console.error(err)); // 以服务器余额为准
     })
     .catch(err => {
@@ -1081,7 +1080,7 @@ function renderFeedback(messages) {
 }
 
 function loadFeedback() {
-  if (!state.idToken) return; // 访客看不到意见框
+  if (!state.idToken && !state.guestToken) return; // 还没有身份（访客开局前）
   api('/feedback', { method: 'GET' })
     .then(result => {
       if (result.ok) renderFeedback(result.messages);
@@ -1098,11 +1097,6 @@ el.feedbackInput.addEventListener('input', updateFeedbackCount);
 el.feedbackSend.addEventListener('click', () => {
   const text = el.feedbackInput.value.trim();
   if (!text || el.feedbackSend.disabled) return;
-  // 访客也能写意见，发送前先登录，输入的内容保留
-  if (!state.idToken) {
-    openSignin('', 'feedback');
-    return;
-  }
   if ([...text].length > FEEDBACK_MAX) {
     showFeedbackTip('Please keep it under ' + FEEDBACK_MAX + ' characters.');
     return;

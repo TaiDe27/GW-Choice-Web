@@ -21,6 +21,7 @@ const {
 } = require('./common');
 
 const TRIAL_TABLE_NAME = process.env.TRIAL_TABLE_NAME;
+const FEEDBACK_TABLE_NAME = process.env.FEEDBACK_TABLE_NAME;
 const FINGERPRINT = /^[0-9a-f]{64}$/;
 
 const TRIAL_USED = 'You have already tried GW: Choice on this device or network. Sign in to begin.';
@@ -106,8 +107,27 @@ async function claimGuest(userId, apiEvent) {
   } else if (guestLife) {
     await ddb.send(new DeleteCommand(removeGuest.Delete));
   }
+  if (guestUserId) await moveFeedback(guestUserId, userId);
   const life = own || guestLife;
   return { ok: true, kept: own ? 'account' : guestLife ? 'guest' : 'none', life: life ? publicLife(life) : null };
+}
+
+// 访客发过的意见（对应的 GitHub Issue 和当天条数）转到账号下；账号已有意见记录时保留账号的。失败不影响登录
+async function moveFeedback(guestUserId, userId) {
+  try {
+    const res = await ddb.send(new GetCommand({ TableName: FEEDBACK_TABLE_NAME, Key: { userId: guestUserId }, ConsistentRead: true }));
+    if (!res.Item) return;
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          { Put: { TableName: FEEDBACK_TABLE_NAME, Item: Object.assign({}, res.Item, { userId }), ConditionExpression: 'attribute_not_exists(userId)' } },
+          { Delete: { TableName: FEEDBACK_TABLE_NAME, Key: { userId: guestUserId } } }
+        ]
+      })
+    );
+  } catch (err) {
+    if (err.name !== 'TransactionCanceledException') console.error(err);
+  }
 }
 
 module.exports = { networkOf, checkTrial, startGuest, claimGuest };
