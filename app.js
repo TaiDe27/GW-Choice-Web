@@ -3,6 +3,7 @@ const PAYWALL_NODE_INDEX = 4; // 前 3 次选择免费，需与后端一致
 const GUEST_NODE_LIMIT = 2; // 访客只能做第 1 次选择，第 2 次选择前要登录，需与后端一致
 const GUEST_KEY = 'gwGuestToken';
 const SESSION_KEY = 'gwSession'; // Apple 登录后服务器签发的会话 token（30 天）
+const LAST_SIGNIN_KEY = 'gwLastSignin'; // 上次用哪种方式登录（google / apple），显示在登录按钮下方
 const REF_KEY = 'gwRef'; // 打开邀请链接（?ref=邀请码）时记下，访客开局时带给服务器
 
 function storage(key, value) {
@@ -257,8 +258,21 @@ function hideLoading() {
 }
 
 // Google Identity Services 登录成功的回调（在 index.html 里通过 data-callback 绑定）
+// 登录按钮下方提示上次用的登录方式，避免用另一种方式登录后看到一个新账号
+function renderLastSignin() {
+  const last = storage(LAST_SIGNIN_KEY);
+  const text = last === 'apple' || last === 'google'
+    ? 'Last time you signed in with ' + (last === 'apple' ? 'Apple' : 'Google') + '.'
+    : '';
+  document.querySelectorAll('[data-signin-last]').forEach(p => {
+    p.textContent = text;
+    p.hidden = !text;
+  });
+}
+
 function onGoogleSignIn(response) {
   state.idToken = response.credential;
+  storage(LAST_SIGNIN_KEY, 'google');
   track('login', { method: 'Google' });
   onSignedIn();
 }
@@ -349,6 +363,7 @@ function openSignin(key) {
   state.pendingKey = key || '';
   showSigninTip('');
   el.signinModal.hidden = false;
+  renderLastSignin();
   drawGoogleButton(el.signinModalBox);
 }
 
@@ -424,6 +439,7 @@ function drawGoogleButton(box) {
 }
 
 function showGoogleBox() {
+  renderLastSignin();
   el.signinOptions.hidden = false;
   drawGoogleButton(el.googleBox);
 }
@@ -462,6 +478,7 @@ function signInWithApple() {
     .then(result => {
       if (!result.ok) throw new Error(result.message || 'Apple sign-in failed. Please try again.');
       setSession(result.sessionToken);
+      storage(LAST_SIGNIN_KEY, 'apple');
       track('login', { method: 'Apple' });
       onSignedIn();
     })

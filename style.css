@@ -277,6 +277,18 @@ body {
   background: #1d1d1f;
 }
 
+.signin-last {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.signin-last-light {
+  text-align: center;
+  color: #8a6d1f;
+}
+
 .signin-note {
   margin: 10px 0 0;
   max-width: 300px;
