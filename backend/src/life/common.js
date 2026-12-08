@@ -50,15 +50,37 @@ function verifyGuest(token) {
   return given.length === expected.length && crypto.timingSafeEqual(given, expected) ? guestId : null;
 }
 
+// 会话 token：Apple 登录后由服务器签发（Apple 自己的凭证只有 10 分钟有效），30 天有效。
+// 格式 <base64url(userId)>.<过期时间戳>.<签名>；PayPal、意见函数里有同样的校验
+const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
+
+function signSession(userId) {
+  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const payload = Buffer.from(userId).toString('base64url') + '.' + expiresAt;
+  return { sessionToken: payload + '.' + hmac('session', payload), expiresAt };
+}
+
+function verifySession(token) {
+  if (!GUEST_SECRET || typeof token !== 'string') return null;
+  const [user, expiresAt, sig] = token.split('.');
+  if (!user || !expiresAt || !sig || Number(expiresAt) < Date.now()) return null;
+  const expected = Buffer.from(hmac('session', user + '.' + expiresAt));
+  const given = Buffer.from(sig);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  return Buffer.from(user, 'base64url').toString();
+}
+
 function isGuest(userId) {
   return userId.startsWith(GUEST_PREFIX);
 }
 
-// Authorization: "Bearer <Google ID token>" 或 "Guest <访客 token>"；返回 userId，访客为 "guest:<id>"
+// Authorization: "Bearer <Google ID token>"、"Session <会话 token>"（Apple 登录）或 "Guest <访客 token>"；
+// 返回 userId：Google 为 sub，Apple 为 "apple:<sub>"，访客为 "guest:<id>"
 async function verifyUser(apiEvent) {
   try {
     const headers = apiEvent.headers || {};
     const authHeader = (headers.authorization || headers.Authorization || '').trim();
+    if (/^Session\s+/i.test(authHeader)) return verifySession(authHeader.replace(/^Session\s+/i, ''));
     if (/^Guest\s+/i.test(authHeader)) {
       const guestId = verifyGuest(authHeader.replace(/^Guest\s+/i, ''));
       return guestId ? GUEST_PREFIX + guestId : null;
@@ -169,6 +191,7 @@ module.exports = {
   hmac,
   signGuest,
   verifyGuest,
+  signSession,
   isGuest,
   lifePut,
   loadLife,

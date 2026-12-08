@@ -53,6 +53,10 @@ Parameters:
     NoEcho: true
     Default: ''
     Description: 访客 token 签名和试玩记录（指纹 / IP）哈希用的随机密钥。留空则不开放访客试玩。更换后已有访客 token 失效、试玩记录无法再匹配
+  AppleServicesId:
+    Type: String
+    Default: com.starseateam.gw.web
+    Description: Sign in with Apple 的 Services ID（网页登录的 client_id，公开信息）
   GithubFeedbackToken:
     Type: String
     NoEcho: true
@@ -173,6 +177,7 @@ Resources:
           REFERRAL_TABLE_NAME: !Ref ReferralTable
           FEEDBACK_TABLE_NAME: !Ref FeedbackTable
           GUEST_SECRET: !Ref GuestSecret
+          APPLE_CLIENT_ID: !Ref AppleServicesId
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref LifeStateTable
@@ -235,6 +240,7 @@ Resources:
           PAYPAL_PLAN_WEEKLY: !Ref PaypalPlanWeekly
           PAYPAL_PLAN_MONTHLY: !Ref PaypalPlanMonthly
           PAYPAL_PLAN_YEARLY: !Ref PaypalPlanYearly
+          GUEST_SECRET: !Ref GuestSecret
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref EntitlementTable

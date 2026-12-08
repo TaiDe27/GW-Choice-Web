@@ -2,6 +2,7 @@
 const PAYWALL_NODE_INDEX = 4; // 前 3 次选择免费，需与后端一致
 const GUEST_NODE_LIMIT = 2; // 访客只能做第 1 次选择，第 2 次选择前要登录，需与后端一致
 const GUEST_KEY = 'gwGuestToken';
+const SESSION_KEY = 'gwSession'; // Apple 登录后服务器签发的会话 token（30 天）
 const REF_KEY = 'gwRef'; // 打开邀请链接（?ref=邀请码）时记下，访客开局时带给服务器
 
 function storage(key, value) {
@@ -52,6 +53,7 @@ const PHRASE_SECONDS = 2;
 const state = {
   idToken: null,
   guestToken: storage(GUEST_KEY), // 访客试玩的身份，登录合并后清除
+  sessionToken: storage(SESSION_KEY), // Apple 登录；Google 登录用 idToken
   lifeState: null,
   loading: false,
   pendingKey: '',
@@ -65,6 +67,7 @@ const el = {
   beginBtn: document.getElementById('begin-btn'),
   signinLink: document.getElementById('signin-link'),
   googleBox: document.getElementById('google-signin-box'),
+  signinOptions: document.getElementById('signin-options'),
   signinModal: document.getElementById('signin-modal'),
   signinClose: document.getElementById('signin-close'),
   signinModalBox: document.getElementById('signin-modal-box'),
@@ -120,9 +123,19 @@ function setGuestToken(token) {
   storage(GUEST_KEY, token);
 }
 
-// 已登录用 Google ID token；否则用访客 token；都没有时不带（访客开局）
+function isSignedIn() {
+  return !!(state.idToken || state.sessionToken);
+}
+
+function setSession(token) {
+  state.sessionToken = token;
+  storage(SESSION_KEY, token);
+}
+
+// 已登录用 Google ID token 或 Apple 登录的会话 token；否则用访客 token；都没有时不带（访客开局）
 function authHeaders() {
   if (state.idToken) return { Authorization: 'Bearer ' + state.idToken };
+  if (state.sessionToken) return { Authorization: 'Session ' + state.sessionToken };
   if (state.guestToken) return { Authorization: 'Guest ' + state.guestToken };
   return {};
 }
@@ -250,7 +263,12 @@ function hideLoading() {
 function onGoogleSignIn(response) {
   state.idToken = response.credential;
   track('login', { method: 'Google' });
-  el.googleBox.hidden = true;
+  onSignedIn();
+}
+
+// Google 或 Apple 登录成功后（Apple 用户再次打开页面时也会调用）
+function onSignedIn() {
+  el.signinOptions.hidden = true;
   el.beginBtn.hidden = true;
   el.signinLink.hidden = true;
   showWelcomeTip('');
@@ -409,9 +427,55 @@ function drawGoogleButton(box) {
 }
 
 function showGoogleBox() {
-  el.googleBox.hidden = false;
+  el.signinOptions.hidden = false;
   drawGoogleButton(el.googleBox);
 }
+
+// ---- Sign in with Apple（弹窗）：拿到 Apple 的凭证后换成服务器签发的 30 天会话 token ----
+let appleReady = false;
+
+function initApple() {
+  if (!window.AppleID) {
+    setTimeout(initApple, 300);
+    return;
+  }
+  window.AppleID.auth.init({
+    clientId: window.APP_CONFIG.APPLE_CLIENT_ID,
+    scope: '',
+    redirectURI: location.origin + '/',
+    usePopup: true
+  });
+  appleReady = true;
+}
+
+function showSigninError(msg) {
+  if (!el.signinModal.hidden) showSigninTip(msg);
+  else showWelcomeTip(msg);
+}
+
+function signInWithApple() {
+  if (!appleReady) {
+    showSigninError('Apple sign-in is still loading, please try again in a moment.');
+    return;
+  }
+  showSigninError('');
+  window.AppleID.auth
+    .signIn()
+    .then(res => streamApi('/auth/apple', { idToken: res.authorization.id_token }, () => {}))
+    .then(result => {
+      if (!result.ok) throw new Error(result.message || 'Apple sign-in failed. Please try again.');
+      setSession(result.sessionToken);
+      track('login', { method: 'Apple' });
+      onSignedIn();
+    })
+    .catch(err => {
+      if (err && (err.error === 'popup_closed_by_user' || err.error === 'user_cancelled_authorize')) return;
+      console.error(err);
+      showSigninError((err && err.message) || 'Apple sign-in failed. Please try again.');
+    });
+}
+
+document.querySelectorAll('[data-apple-signin]').forEach(btn => btn.addEventListener('click', signInWithApple));
 
 function showWelcomeTip(msg) {
   el.welcomeTip.textContent = msg;
@@ -426,6 +490,14 @@ function checkArchive() {
         state.lifeState = result.archive;
         showLifeScreen();
         renderState(state.lifeState);
+        return;
+      }
+      // Apple 登录的会话过期（30 天）：清除后回到首页重新登录
+      if (result.code === 'AUTH_REQUIRED' && state.sessionToken) {
+        setSession(null);
+        el.feedback.hidden = true;
+        showGoogleBox();
+        showWelcomeTip('Please sign in again.');
         return;
       }
       showIntroScreen();
@@ -470,7 +542,7 @@ el.continueBtn.addEventListener('click', () => {
     window.scrollTo(0, 0);
   });
   // 没登录也没有访客身份时是访客开局，要带上指纹
-  const guestStart = !state.idToken && !state.guestToken;
+  const guestStart = !isSignedIn() && !state.guestToken;
   Promise.resolve(guestStart ? window.getFingerprint() : null)
     .then(fingerprint => streamApi('/start', guestStart ? { fingerprint, ref: storage(REF_KEY) } : {}, live.onDelta))
     .then(result => {
@@ -478,7 +550,7 @@ el.continueBtn.addEventListener('click', () => {
       if (result.code === 'TRIAL_USED') {
         el.lifeScreen.hidden = true;
         el.nodeText.innerHTML = '';
-        if (!state.idToken) setGuestToken(null);
+        if (!isSignedIn()) setGuestToken(null);
         showTrialUsed(result.message);
         return;
       }
@@ -602,7 +674,7 @@ function showCenterToast(msg) {
 
 function choose(key) {
   if (state.loading) return;
-  if (!state.idToken && state.lifeState.nodeIndex >= GUEST_NODE_LIMIT) {
+  if (!isSignedIn() && state.lifeState.nodeIndex >= GUEST_NODE_LIMIT) {
     openSignin(key);
     return;
   }
@@ -720,7 +792,7 @@ function switchNotice(key) {
 function productCard(key) {
   const product = PRODUCTS[key];
   const reason = unavailableReason(key);
-  const withInvite = key === 'weekly' && !!state.idToken;
+  const withInvite = key === 'weekly' && isSignedIn();
   const card = document.createElement('button');
   card.type = 'button';
   card.className = 'product' + (state.selected === key ? ' selected' : '') + (withInvite ? ' with-invite' : '');
@@ -866,7 +938,7 @@ function claimReferral(button) {
 }
 
 function loadReferral() {
-  if (!state.idToken) return;
+  if (!isSignedIn()) return;
   streamApi('/referral', {}, () => {})
     .then(result => {
       if (result.ok) renderReferral(result);
@@ -1080,7 +1152,7 @@ function renderFeedback(messages) {
 }
 
 function loadFeedback() {
-  if (!state.idToken && !state.guestToken) return; // 还没有身份（访客开局前）
+  if (!isSignedIn() && !state.guestToken) return; // 还没有身份（访客开局前）
   api('/feedback', { method: 'GET' })
     .then(result => {
       if (result.ok) renderFeedback(result.messages);
@@ -1127,7 +1199,7 @@ el.feedbackSend.addEventListener('click', () => {
 // ---- 分享：把当前节点画成图片（share-card.js），链接带上自己的邀请码 ----
 // 已登录时带上自己的邀请码，好友通过分享来也算邀请
 async function shareLink() {
-  if (state.idToken && !state.referralCode) {
+  if (isSignedIn() && !state.referralCode) {
     const result = await streamApi('/referral', {}, () => {}).catch(() => null);
     if (result && result.ok) state.referralCode = result.code;
   }
@@ -1189,4 +1261,7 @@ el.shareCopy.addEventListener('click', () => {
 });
 
 renderGoogleButton();
-resumeGuest();
+initApple();
+// Apple 登录过的用户直接进入自己的人生；否则接着访客试玩（如果有）
+if (state.sessionToken) onSignedIn();
+else resumeGuest();

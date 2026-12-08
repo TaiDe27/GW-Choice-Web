@@ -120,10 +120,25 @@ function verifyGuest(token) {
   return given.length === expected.length && crypto.timingSafeEqual(given, expected) ? guestId : null;
 }
 
-// Authorization: "Bearer <Google ID token>" 或 "Guest <访客 token>"；访客的 userId 为 "guest:<id>"
+// Apple 登录后的会话 token（由 life 函数签发，见 backend/src/life/common.js）
+function verifySession(token) {
+  const [user, expiresAt, sig] = (token || '').split('.');
+  if (!GUEST_SECRET || !user || !expiresAt || !sig || Number(expiresAt) < Date.now()) return null;
+  const expected = Buffer.from(crypto.createHmac('sha256', GUEST_SECRET).update('session:' + user + '.' + expiresAt).digest('base64url'));
+  const given = Buffer.from(sig);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  return Buffer.from(user, 'base64url').toString();
+}
+
+// Authorization: "Bearer <Google ID token>"、"Session <会话 token>" 或 "Guest <访客 token>"；访客的 userId 为 "guest:<id>"
 async function verifyUser(apiEvent) {
   const headers = apiEvent.headers || {};
   const auth = (headers.authorization || headers.Authorization || '').trim();
+  if (/^Session\s+/i.test(auth)) {
+    const userId = verifySession(auth.replace(/^Session\s+/i, ''));
+    if (userId) return userId;
+    throw new HttpError(401, 'Your session has expired. Please sign in again.');
+  }
   if (/^Guest\s+/i.test(auth)) {
     const guestId = verifyGuest(auth.replace(/^Guest\s+/i, ''));
     if (guestId) return 'guest:' + guestId;

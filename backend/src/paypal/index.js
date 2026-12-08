@@ -6,6 +6,7 @@
 //   'order#<订单号>'    创建过的一次性订单，记下买的是哪个商品；扣款后写库失败时靠它补发
 //   'grant#<订单号>'    已到账的一次性订单，保证每笔订单只加一次节点
 //   'sub#<订阅号>'      创建过的订阅；grantedCycles 是已加过节点的扣款期数，同步时按 PayPal 的已扣款期数补齐
+const crypto = require('crypto');
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const {
   DynamoDBDocumentClient,
@@ -21,6 +22,7 @@ const { PLANS, ONE_TIME, CURRENCY, planByPaypalId } = require('./catalog');
 
 const TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const GUEST_SECRET = process.env.GUEST_SECRET;
 const RECOVERY_ORDER_LIMIT = 10;
 // 超过这个时间仍未批准的订阅视为放弃，不再同步
 const PENDING_SUB_MS = 24 * 3600 * 1000;
@@ -303,9 +305,26 @@ async function accountStatus(userId, { skipSync } = {}) {
 
 // ---- 入口 ----
 
+// Apple 登录后的会话 token（由 life 函数签发，见 backend/src/life/common.js）
+function verifySession(token) {
+  const [user, expiresAt, sig] = (token || '').split('.');
+  if (!GUEST_SECRET || !user || !expiresAt || !sig || Number(expiresAt) < Date.now()) return null;
+  const expected = Buffer.from(crypto.createHmac('sha256', GUEST_SECRET).update('session:' + user + '.' + expiresAt).digest('base64url'));
+  const given = Buffer.from(sig);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  return Buffer.from(user, 'base64url').toString();
+}
+
+// Authorization: "Bearer <Google ID token>" 或 "Session <会话 token>"（Apple 登录）；访客不能购买
 async function verifyUser(apiEvent) {
   const headers = apiEvent.headers || {};
-  const token = (headers.authorization || headers.Authorization || '').replace(/^Bearer\s+/i, '').trim();
+  const auth = (headers.authorization || headers.Authorization || '').trim();
+  if (/^Session\s+/i.test(auth)) {
+    const userId = verifySession(auth.replace(/^Session\s+/i, ''));
+    if (userId) return userId;
+    throw new HttpError(401, 'Your session has expired. Please sign in again.');
+  }
+  const token = auth.replace(/^Bearer\s+/i, '');
   if (!token) throw new HttpError(401, 'Missing login credential');
   try {
     const payload = (await googleClient.verifyIdToken({ idToken: token, audience: GOOGLE_CLIENT_ID })).getPayload();
