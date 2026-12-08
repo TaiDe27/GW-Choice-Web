@@ -15,6 +15,27 @@ function storage(key, value) {
   return null;
 }
 
+// ---- 访问统计（Google Analytics 4）：config.js 填了 GA_MEASUREMENT_ID 才加载；UTM 参数由 GA 自动识别 ----
+(function loadAnalytics() {
+  const id = window.APP_CONFIG.GA_MEASUREMENT_ID;
+  if (!id) return;
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () {
+    window.dataLayer.push(arguments);
+  };
+  window.gtag('js', new Date());
+  window.gtag('config', id);
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
+  document.head.appendChild(script);
+})();
+
+// 只记行为，不发送姓名、邮箱、Google 账号 ID 或剧情内容
+function track(name, params) {
+  if (window.gtag) window.gtag('event', name, params || {});
+}
+
 (function rememberReferral() {
   const params = new URLSearchParams(location.search);
   const ref = params.get('ref');
@@ -72,6 +93,13 @@ const el = {
   subStatus: document.getElementById('sub-status'),
   cancelSubBtn: document.getElementById('cancel-sub-btn'),
   creditLine: document.getElementById('credit-line'),
+  shareBtn: document.getElementById('share-btn'),
+  shareModal: document.getElementById('share-modal'),
+  shareClose: document.getElementById('share-close'),
+  shareImage: document.getElementById('share-image'),
+  shareDownload: document.getElementById('share-download'),
+  shareCopy: document.getElementById('share-copy'),
+  shareTip: document.getElementById('share-tip'),
   inviteBox: document.getElementById('invite-box'),
   inviteLink: document.getElementById('invite-link'),
   inviteCopy: document.getElementById('invite-copy'),
@@ -221,6 +249,7 @@ function hideLoading() {
 // Google Identity Services 登录成功的回调（在 index.html 里通过 data-callback 绑定）
 function onGoogleSignIn(response) {
   state.idToken = response.credential;
+  track('login', { method: 'Google' });
   el.googleBox.hidden = true;
   el.beginBtn.hidden = true;
   el.signinLink.hidden = true;
@@ -297,6 +326,7 @@ function showSigninTip(msg) {
 }
 
 function openSignin(key) {
+  track('sign_in_prompt');
   state.pendingKey = key || '';
   showSigninTip('');
   el.signinModal.hidden = false;
@@ -309,6 +339,7 @@ el.signinClose.addEventListener('click', () => {
 
 // 已试玩过的设备或网络：只能登录后开始
 function showTrialUsed(msg) {
+  track('trial_blocked');
   el.welcomeScreen.hidden = false;
   el.introScreen.hidden = true;
   el.beginBtn.hidden = true;
@@ -324,6 +355,7 @@ el.signinLink.addEventListener('click', () => {
 
 el.beginBtn.addEventListener('click', () => {
   if (state.loading) return;
+  track('begin_click');
   state.loading = true;
   showWelcomeTip('');
   showCenterToast('One moment…');
@@ -450,6 +482,7 @@ el.continueBtn.addEventListener('click', () => {
         throw new Error(result.message || 'Birth failed, please try again');
       }
       if (result.guestToken) {
+        track('trial_start');
         setGuestToken(result.guestToken);
         storage(REF_KEY, null);
       }
@@ -602,6 +635,7 @@ function requestNextNode(key) {
       }
 
       state.lifeState = result.life;
+      track('node_generated', { node_index: result.life.nodeIndex });
       if (state.account && result.credits != null) state.account.credits = result.credits;
       finish();
       renderState(state.lifeState, false);
@@ -714,8 +748,14 @@ function renderCreditLine() {
   }
   const free = PAYWALL_NODE_INDEX - life.nodeIndex;
   const credits = state.account.credits;
-  el.creditLine.textContent =
-    (free > 0 ? free + (free === 1 ? ' free choice' : ' free choices') : credits + (credits === 1 ? ' node' : ' nodes')) + ' · Plans';
+  el.creditLine.innerHTML = '';
+  el.creditLine.append(
+    (free > 0 ? free + (free === 1 ? ' free choice' : ' free choices') : credits + (credits === 1 ? ' node' : ' nodes')) + ' · '
+  );
+  const manage = document.createElement('span');
+  manage.className = 'credit-manage';
+  manage.textContent = 'Manage Subscription';
+  el.creditLine.append(manage);
   el.creditLine.hidden = false;
 }
 
@@ -741,12 +781,14 @@ function switchNotice(key) {
     PRODUCTS[key].name + ' starts. Nodes you already have are kept.';
 }
 
+// Weekly 一行的最右边放邀请好友按钮（不能嵌在卡片按钮里，所以叠在卡片上面）
 function productCard(key) {
   const product = PRODUCTS[key];
   const reason = unavailableReason(key);
+  const withInvite = key === 'weekly' && !!state.idToken;
   const card = document.createElement('button');
   card.type = 'button';
-  card.className = 'product' + (state.selected === key ? ' selected' : '');
+  card.className = 'product' + (state.selected === key ? ' selected' : '') + (withInvite ? ' with-invite' : '');
   card.disabled = !!reason;
   card.innerHTML =
     '<span class="product-head"><span class="product-name">' + product.name + '</span>' +
@@ -754,11 +796,26 @@ function productCard(key) {
     '<span class="product-price">' + product.price + '</span></span>' +
     '<span class="product-detail">' + (reason || product.detail) + '</span>';
   card.addEventListener('click', () => {
+    track('select_item', { items: [{ item_id: key, item_name: product.name }] });
     state.selected = key;
     showStoreTip('');
     renderStore();
   });
-  return card;
+  if (!withInvite) return card;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'product-wrap';
+  const invite = document.createElement('button');
+  invite.type = 'button';
+  invite.className = 'invite-btn';
+  invite.innerHTML = '<span>Invite 4 friends</span><span>Get 10 nodes</span>';
+  invite.addEventListener('click', () => {
+    el.inviteBox.hidden = false;
+    el.inviteBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    track('invite_open');
+  });
+  wrap.append(card, invite);
+  return wrap;
 }
 
 function renderStore() {
@@ -790,10 +847,12 @@ function renderStore() {
 
 // fresh 为 true 表示刚查过余额，不再重复查询
 function openPaywall(key, fresh) {
+  track('paywall_open', { reason: key ? 'no_nodes' : 'manage' });
   state.pendingKey = key || '';
-  el.paywallTitle.textContent = key ? 'Your story continues' : 'Plans';
+  el.paywallTitle.textContent = key ? 'Your story continues' : 'Manage Subscription';
   showStoreTip('');
   el.paywall.hidden = false;
+  el.inviteBox.hidden = true;
   renderStore();
   loadReferral();
   if (fresh) return;
@@ -815,12 +874,12 @@ function unlockAndContinue() {
 
 // ---- 邀请好友：凑满 4 个有效好友得 10 个节点，最多 5 次（以服务器为准） ----
 function renderReferral(r) {
+  state.referralCode = r.code;
   el.inviteLink.value = location.origin + '/?ref=' + r.code;
   el.inviteProgress.textContent =
     r.rewards >= r.maxRewards
       ? 'You have earned all ' + r.maxRewards + ' rewards (' + r.maxRewards * r.nodesPerReward + ' nodes). Thank you!'
       : (r.friends % r.friendsPerReward) + ' / ' + r.friendsPerReward + ' friends joined · ' + r.rewards + ' / ' + r.maxRewards + ' rewards earned';
-  el.inviteBox.hidden = false;
 }
 
 function loadReferral() {
@@ -835,6 +894,7 @@ function loadReferral() {
 el.inviteCopy.addEventListener('click', () => {
   const link = el.inviteLink.value;
   if (!link) return;
+  track('invite_copy');
   const done = () => {
     el.inviteCopy.textContent = 'Copied';
     setTimeout(() => (el.inviteCopy.textContent = 'Copy'), 2000);
@@ -902,6 +962,16 @@ function waitForActivation(subscriptionId, creditsBefore) {
   return storeRequest('/paypal/activate-subscription', { subscriptionId }).then(check);
 }
 
+function trackPurchase(key, transactionId) {
+  const product = PRODUCTS[key];
+  track('purchase', {
+    transaction_id: transactionId,
+    value: parseFloat(product.price.replace('$', '')),
+    currency: 'USD',
+    items: [{ item_id: key, item_name: product.name }]
+  });
+}
+
 function paypalOptions(key) {
   const product = PRODUCTS[key];
   const onError = err => {
@@ -914,6 +984,7 @@ function paypalOptions(key) {
       createSubscription: () => storeRequest('/paypal/create-subscription', { plan: key }).then(r => r.subscriptionId),
       onApprove: data => {
         showStoreTip('Activating your subscription…');
+        trackPurchase(key, data.subscriptionID);
         return waitForActivation(data.subscriptionID, state.account ? state.account.credits : 0).catch(err => {
           console.error(err);
           showStoreTip('We could not confirm your subscription yet. Tap Restore Purchase in a minute. Please do not subscribe again.');
@@ -928,6 +999,7 @@ function paypalOptions(key) {
       storeRequest('/paypal/capture-order', { orderId: data.orderID })
         .then(result => {
           applyAccount(result);
+          trackPurchase(key, data.orderID);
           unlockAndContinue();
         })
         .catch(err => {
@@ -1054,6 +1126,7 @@ el.feedbackSend.addEventListener('click', () => {
   })
     .then(result => {
       if (!result.ok) throw new Error(result.message || 'Could not send, please try again.');
+      track('feedback_send');
       el.feedbackInput.value = '';
       updateFeedbackCount();
       renderFeedback(result.messages);
@@ -1066,6 +1139,190 @@ el.feedbackSend.addEventListener('click', () => {
     .finally(() => {
       el.feedbackSend.disabled = false;
     });
+});
+
+// ---- 分享：把当前节点画成 1080×1350 的图片（标题、地点、剧情片段、网站），链接带上自己的邀请码 ----
+const SHARE_W = 1080;
+const SHARE_H = 1350;
+const SHARE_FONT = '"Cormorant Garamond", Georgia, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif';
+
+function cleanLine(line) {
+  return line.replace(/^#+\s*|^>\s*|\*\*|__|`/g, '').trim();
+}
+
+// 从节点原文里取出：第一行（宇宙编号 · 节点）、标题、地点、最长的一段剧情
+function nodeSummary(text) {
+  const lines = text.split('\n').map(cleanLine).filter(Boolean);
+  const headerAt = Math.max(0, lines.findIndex(l => l.includes('∞')));
+  const header = lines[headerAt] || 'GW: Choice';
+  const title = (lines[headerAt + 1] || '').replace(/^(本节点的剧情标题|title)[:：]\s*/i, '');
+  const placeLine = lines.find(l => /^(地点|location|place)\s*[:：]/i.test(l));
+  const tableAt = lines.findIndex(l => l.startsWith('|'));
+  const pool = lines.slice(headerAt + 2, tableAt > 0 ? tableAt : lines.length);
+  const story = pool
+    .map(l => l.replace(/^(剧情正文|story( text)?)\s*[:：]\s*/i, ''))
+    .reduce((a, b) => (b.length > a.length ? b : a), '');
+  return { header, title, place: placeLine ? placeLine.replace(/^[^:：]+[:：]\s*/, '') : '', story };
+}
+
+// 按宽度换行：英文按单词，中文按字；超过 maxLines 时截断，最后一行加省略号
+function wrapText(ctx, text, width, maxLines) {
+  const tokens = text.match(/[\u3000-\u9fff\uff00-\uffef]|[^\s\u3000-\u9fff\uff00-\uffef]+\s*|\s+/g) || [];
+  const lines = [];
+  let line = '';
+  for (const token of tokens) {
+    if (line && ctx.measureText(line + token).width > width) {
+      lines.push(line.trim());
+      line = token.trimStart();
+      if (lines.length === maxLines) break; // 后面还有内容
+    } else {
+      line += token;
+    }
+  }
+  if (lines.length < maxLines) {
+    if (line.trim()) lines.push(line.trim());
+    return lines;
+  }
+  let last = lines[maxLines - 1];
+  while (last && ctx.measureText(last + '…').width > width) last = last.slice(0, -1);
+  // 英文不把单词切断：退到最后一个空格
+  if (/[a-z]$/i.test(last) && last.includes(' ')) last = last.slice(0, last.lastIndexOf(' '));
+  lines[maxLines - 1] = last.replace(/[\s,.;:，。；：、]+$/, '') + '…';
+  return lines;
+}
+
+async function drawShareImage(life) {
+  await document.fonts.load('48px "Cormorant Garamond"').catch(() => {});
+  const { header, title, place, story } = nodeSummary(life.text);
+  const canvas = document.createElement('canvas');
+  canvas.width = SHARE_W;
+  canvas.height = SHARE_H;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, SHARE_W, SHARE_H);
+  bg.addColorStop(0, '#070716');
+  bg.addColorStop(0.6, '#14123a');
+  bg.addColorStop(1, '#241a46');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, SHARE_W, SHARE_H);
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = 'rgba(233, 237, 247, ' + (0.15 + Math.random() * 0.6) + ')';
+    ctx.beginPath();
+    ctx.arc(Math.random() * SHARE_W, Math.random() * SHARE_H, Math.random() * 1.8 + 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const x = 96;
+  const width = SHARE_W - x * 2;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#d9c58f';
+  ctx.font = '150px ' + SHARE_FONT;
+  ctx.fillText('∞', SHARE_W / 2, 230);
+
+  ctx.font = '500 34px ' + SHARE_FONT;
+  ctx.fillStyle = 'rgba(233, 237, 247, 0.75)';
+  wrapText(ctx, header.replace(/^∞\s*/, ''), width, 1).forEach((l, i) => ctx.fillText(l, SHARE_W / 2, 310 + i * 44));
+
+  ctx.fillStyle = '#e9edf7';
+  ctx.font = '500 62px ' + SHARE_FONT;
+  let y = 410;
+  wrapText(ctx, title, width, 2).forEach(l => {
+    ctx.fillText(l, SHARE_W / 2, y);
+    y += 74;
+  });
+  if (place) {
+    ctx.font = 'italic 32px ' + SHARE_FONT;
+    ctx.fillStyle = 'rgba(217, 197, 143, 0.9)';
+    wrapText(ctx, place, width, 2).forEach(l => {
+      ctx.fillText(l, SHARE_W / 2, y + 6);
+      y += 42;
+    });
+  }
+
+  ctx.textAlign = 'left';
+  ctx.font = '38px ' + SHARE_FONT;
+  ctx.fillStyle = 'rgba(233, 237, 247, 0.92)';
+  y += 50;
+  const maxLines = Math.max(3, Math.floor((SHARE_H - 260 - y) / 54));
+  wrapText(ctx, story, width, maxLines).forEach(l => {
+    ctx.fillText(l, x, y);
+    y += 54;
+  });
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(217, 197, 143, 0.5)';
+  ctx.fillRect(SHARE_W / 2 - 60, SHARE_H - 190, 120, 2);
+  ctx.fillStyle = '#e9edf7';
+  ctx.font = '500 44px ' + SHARE_FONT;
+  ctx.fillText('GW: Choice', SHARE_W / 2, SHARE_H - 120);
+  ctx.font = '30px ' + SHARE_FONT;
+  ctx.fillStyle = 'rgba(233, 237, 247, 0.7)';
+  ctx.fillText('What life would you live?  ·  gw.starseateam.com', SHARE_W / 2, SHARE_H - 72);
+
+  return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+}
+
+// 已登录时带上自己的邀请码，好友通过分享来也算邀请
+async function shareLink() {
+  if (state.idToken && !state.referralCode) {
+    const result = await streamApi('/referral', {}, () => {}).catch(() => null);
+    if (result && result.ok) state.referralCode = result.code;
+  }
+  const params = new URLSearchParams({ utm_source: 'share', utm_medium: 'social' });
+  if (state.referralCode) params.set('ref', state.referralCode);
+  return location.origin + '/?' + params;
+}
+
+function showShareTip(msg) {
+  el.shareTip.textContent = msg;
+  el.shareTip.hidden = !msg;
+}
+
+el.shareBtn.addEventListener('click', async () => {
+  if (!state.lifeState || el.shareBtn.disabled) return;
+  el.shareBtn.disabled = true;
+  try {
+    const [blob, url] = await Promise.all([drawShareImage(state.lifeState), shareLink()]);
+    const file = new File([blob], 'gw-choice-life.png', { type: 'image/png' });
+    const text = 'I just lived another life in GW: Choice. What life would you live?';
+    // 手机等支持分享文件的浏览器直接调用系统分享
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], text: text + ' ' + url });
+        track('share', { method: 'system' });
+      } catch (err) {
+        if (err.name !== 'AbortError') throw err;
+      }
+      return;
+    }
+    if (el.shareImage.src) URL.revokeObjectURL(el.shareImage.src);
+    const objectUrl = URL.createObjectURL(blob);
+    el.shareImage.src = objectUrl;
+    el.shareDownload.href = objectUrl;
+    el.shareCopy.dataset.link = text + ' ' + url;
+    showShareTip('');
+    el.shareModal.hidden = false;
+    track('share', { method: 'preview' });
+  } catch (err) {
+    console.error(err);
+    showLifeTip('Could not create the image, please try again.');
+  } finally {
+    el.shareBtn.disabled = false;
+  }
+});
+
+el.shareClose.addEventListener('click', () => {
+  el.shareModal.hidden = true;
+});
+
+el.shareDownload.addEventListener('click', () => track('share', { method: 'download' }));
+
+el.shareCopy.addEventListener('click', () => {
+  const link = el.shareCopy.dataset.link || '';
+  const done = () => showShareTip('Link copied. Paste it with the image anywhere you like.');
+  if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, () => showShareTip(link));
+  else showShareTip(link);
+  track('share', { method: 'copy_link' });
 });
 
 renderGoogleButton();

@@ -57,6 +57,10 @@
       <!-- 模型返回的节点原文，按 Markdown 渲染 -->
       <div class="node-text" id="node-text"></div>
 
+      <div class="share-row">
+        <button type="button" class="share-btn" id="share-btn">Share ↗</button>
+      </div>
+
       <div class="choices">
         <button type="button" class="choice-btn" id="choice-a">A</button>
         <button type="button" class="choice-btn" id="choice-b">B</button>
@@ -102,6 +106,20 @@
         <button id="restore-btn" class="restore-btn">Restore Purchase</button>
         <p class="store-tip" id="store-tip" hidden></p>
         <div class="legal-links"><a href="terms.html" target="_blank">Terms</a><span>·</span><a href="privacy.html" target="_blank">Privacy</a></div>
+      </div>
+    </div>
+
+    <!-- 分享：把当前节点画成图片，附带网站链接（手机上直接调用系统分享） -->
+    <div class="paywall" id="share-modal" hidden>
+      <div class="paywall-card" role="dialog" aria-modal="true" aria-labelledby="share-title">
+        <button class="paywall-close" id="share-close" aria-label="Close">×</button>
+        <h3 id="share-title">Share this life</h3>
+        <img id="share-image" class="share-image" alt="This life as an image" />
+        <div class="share-actions">
+          <a id="share-download" class="invite-copy share-action" download="gw-choice-life.png">Download image</a>
+          <button type="button" id="share-copy" class="invite-copy share-action">Copy link</button>
+        </div>
+        <p class="store-desc" id="share-tip" hidden></p>
       </div>
     </div>
 

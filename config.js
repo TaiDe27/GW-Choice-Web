@@ -4,5 +4,6 @@ window.APP_CONFIG = {
   API_BASE_URL: 'https://rlxhfrduag.execute-api.ap-southeast-2.amazonaws.com',
   LIFE_STREAM_URL: 'https://t6cyhqnfma46p3qb5whwzvcnxa0xytoe.lambda-url.ap-southeast-2.on.aws', // 开局 / 下一节点的流式接口（部署输出 LifeStreamUrl，去掉末尾的 /）
   GOOGLE_CLIENT_ID: '916572517697-6avvtcl5p439o2vui3nqu1mog8hpb46k.apps.googleusercontent.com',
+  GA_MEASUREMENT_ID: '', // Google Analytics 4 的 Measurement ID（G-XXXXXXXXXX，公开信息）；留空则不加载统计
   PAYPAL_CLIENT_ID: 'AUHBEZcGXFnClqMaz9GWM_1x8iQiBDr95AjaOsSYzzCRwqrqRBhSWFmXgcdrNUfRJ7KlbEwbWUTsX-Qj' // 待 PayPal 账号就绪后填入 Sandbox/Live 的 Client ID（公开信息，可放前端）
 };
