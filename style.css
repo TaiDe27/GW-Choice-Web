@@ -679,6 +679,20 @@ body {
   background: #0066d6;
 }
 
+/* 满 4 人：领取奖励 */
+.invite-btn.claim {
+  background: #34c759;
+}
+
+.invite-btn.claim:hover {
+  background: #2aa84a;
+}
+
+.invite-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .product-detail {
   display: block;
   margin-top: 2px;

@@ -739,8 +739,28 @@ function productCard(key) {
   const invite = document.createElement('button');
   invite.type = 'button';
   invite.className = 'invite-btn';
-  invite.innerHTML = '<span>Invite 4 friends</span><span>Get 10 nodes</span>';
+  // 邀请进度：0 人时是邀请说明，1–3 人显示 "N of 4"，满 4 人变成领取按钮，5 次领完后显示已领完
+  const r = state.referral;
+  const canClaim = !!r && r.claimable > 0;
+  const lines = !r || (r.progress === 0 && r.rewards < r.maxRewards)
+    ? ['Invite 4 friends', 'Get 10 nodes']
+    : canClaim
+      ? ['Claim 10 nodes', '4 of 4 friends']
+      : r.rewards >= r.maxRewards
+        ? ['All rewards', 'claimed']
+        : [r.progress + ' of ' + r.friendsPerReward, 'friends joined'];
+  invite.innerHTML = '';
+  lines.forEach(text => {
+    const span = document.createElement('span');
+    span.textContent = text;
+    invite.appendChild(span);
+  });
+  if (canClaim) invite.classList.add('claim');
   invite.addEventListener('click', () => {
+    if (canClaim) {
+      claimReferral(invite);
+      return;
+    }
     el.inviteBox.hidden = false;
     el.inviteBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
     track('invite_open');
@@ -805,12 +825,40 @@ function unlockAndContinue() {
 
 // ---- 邀请好友：凑满 4 个有效好友得 10 个节点，最多 5 次（以服务器为准） ----
 function renderReferral(r) {
+  state.referral = r;
   state.referralCode = r.code;
   el.inviteLink.value = location.origin + '/?ref=' + r.code;
   el.inviteProgress.textContent =
     r.rewards >= r.maxRewards
-      ? 'You have earned all ' + r.maxRewards + ' rewards (' + r.maxRewards * r.nodesPerReward + ' nodes). Thank you!'
-      : (r.friends % r.friendsPerReward) + ' / ' + r.friendsPerReward + ' friends joined · ' + r.rewards + ' / ' + r.maxRewards + ' rewards earned';
+      ? 'You have claimed all ' + r.maxRewards + ' rewards (' + r.maxRewards * r.nodesPerReward + ' nodes). Thank you!'
+      : r.claimable > 0
+        ? '4 of 4 friends joined. Tap Claim 10 nodes on the Weekly row.'
+        : r.progress + ' of ' + r.friendsPerReward + ' friends joined · ' + r.rewards + ' of ' + r.maxRewards + ' rewards claimed';
+  if (!el.paywall.hidden) renderStore(); // 更新 Weekly 一行的邀请按钮
+}
+
+// 领取 10 个节点；成功后更新余额和邀请进度
+function claimReferral(button) {
+  button.disabled = true;
+  streamApi('/referral/claim', {}, () => {})
+    .then(result => {
+      if (result.code) renderReferral(result); // 没有可领取的（例如在别的设备上刚领过）
+      if (!result.ok) throw new Error(result.message || 'Could not claim, please try again.');
+      track('invite_claim', { value: result.claimed });
+      renderReferral(result);
+      if (result.claimed && state.account) {
+        state.account.credits += result.claimed;
+        renderCreditLine();
+        renderStore();
+      }
+      showStoreTip(result.claimed ? '10 nodes added. Thank you for inviting your friends!' : '');
+      fetchAccount().catch(err => console.error(err)); // 以服务器余额为准
+    })
+    .catch(err => {
+      console.error(err);
+      showStoreTip(err.message);
+      button.disabled = false;
+    });
 }
 
 function loadReferral() {
