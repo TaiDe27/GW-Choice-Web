@@ -106,6 +106,7 @@ const el = {
   inviteBox: document.getElementById('invite-box'),
   inviteLink: document.getElementById('invite-link'),
   inviteCopy: document.getElementById('invite-copy'),
+  inviteShare: document.getElementById('invite-share'),
   inviteProgress: document.getElementById('invite-progress'),
   centerToast: document.getElementById('center-toast'),
   feedbackThread: document.getElementById('feedback-thread'),
@@ -1198,12 +1199,13 @@ el.feedbackSend.addEventListener('click', () => {
 
 // ---- 分享：把当前节点画成图片（share-card.js），链接带上自己的邀请码 ----
 // 已登录时带上自己的邀请码，好友通过分享来也算邀请
-async function shareLink() {
+// source 区分统计来源：share 是随图片一起发的文字链接，share_qr 是图片上的二维码
+async function shareLink(source) {
   if (isSignedIn() && !state.referralCode) {
     const result = await streamApi('/referral', {}, () => {}).catch(() => null);
     if (result && result.ok) state.referralCode = result.code;
   }
-  const params = new URLSearchParams({ utm_source: 'share', utm_medium: 'social' });
+  const params = new URLSearchParams({ utm_source: source || 'share', utm_medium: 'social' });
   if (state.referralCode) params.set('ref', state.referralCode);
   return location.origin + '/?' + params;
 }
@@ -1213,18 +1215,21 @@ function showShareTip(msg) {
   el.shareTip.hidden = !msg;
 }
 
-el.shareBtn.addEventListener('click', async () => {
-  if (!state.lifeState || el.shareBtn.disabled) return;
-  el.shareBtn.disabled = true;
+// 分享当前节点：带二维码（邀请链接）的图片 + 文字链接。节点页的 Share 和邀请区的 Easy Share to Friend 共用
+async function shareCurrentNode(button, from) {
+  if (!state.lifeState || button.disabled) return;
+  button.disabled = true;
+  const showError = msg => (el.paywall.hidden ? showLifeTip(msg) : showStoreTip(msg));
   try {
-    const [blob, url] = await Promise.all([drawShareImage(state.lifeState), shareLink()]);
+    const [url, qrUrl] = await Promise.all([shareLink('share'), shareLink('share_qr')]);
+    const blob = await drawShareImage(state.lifeState, qrUrl);
     const file = new File([blob], 'gw-choice-life.png', { type: 'image/png' });
     const text = 'I just lived another life in GW: Choice. What life would you live?';
     // 手机等支持分享文件的浏览器直接调用系统分享
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], text: text + ' ' + url });
-        track('share', { method: 'system' });
+        track('share', { method: 'system', from });
       } catch (err) {
         if (err.name !== 'AbortError') throw err;
       }
@@ -1237,14 +1242,17 @@ el.shareBtn.addEventListener('click', async () => {
     el.shareCopy.dataset.link = text + ' ' + url;
     showShareTip('');
     el.shareModal.hidden = false;
-    track('share', { method: 'preview' });
+    track('share', { method: 'preview', from });
   } catch (err) {
     console.error(err);
-    showLifeTip('Could not create the image, please try again.');
+    showError('Could not create the image, please try again.');
   } finally {
-    el.shareBtn.disabled = false;
+    button.disabled = false;
   }
-});
+}
+
+el.shareBtn.addEventListener('click', () => shareCurrentNode(el.shareBtn, 'node'));
+el.inviteShare.addEventListener('click', () => shareCurrentNode(el.inviteShare, 'invite'));
 
 el.shareClose.addEventListener('click', () => {
   el.shareModal.hidden = true;

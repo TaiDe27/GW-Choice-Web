@@ -49,8 +49,33 @@ function wrapText(ctx, text, width, maxLines) {
   return lines;
 }
 
-// 画好的 canvas；页面上的分享按钮和示例人生页面的配图（backend/scripts/build-lives.js）共用
-async function drawShareCanvas(text) {
+// 二维码：白底圆角方块，右下角；需要先加载 qrcode.js（qrcode-generator，MIT）
+const QR_SIZE = 240;
+
+function drawQr(ctx, url, x, y) {
+  const qr = qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  const count = qr.getModuleCount();
+  const pad = 18;
+  const cell = (QR_SIZE - pad * 2) / count;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, QR_SIZE, QR_SIZE, 18);
+  else ctx.rect(x, y, QR_SIZE, QR_SIZE);
+  ctx.fill();
+  ctx.fillStyle = '#0b0b24';
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect(x + pad + c * cell, y + pad + r * cell, Math.ceil(cell), Math.ceil(cell));
+    }
+  }
+}
+
+// 画好的 canvas；页面上的分享按钮和示例人生页面的配图（backend/scripts/build-lives.js）共用。
+// qrUrl：底部右侧二维码的地址（已登录用户是自己的邀请链接）；不传时底部只有文字
+async function drawShareCanvas(text, qrUrl) {
+  const withQr = !!qrUrl && typeof qrcode === 'function';
   await document.fonts.load('48px "Cormorant Garamond"').catch(() => {});
   const { header, title, place, story } = nodeSummary(text);
   const canvas = document.createElement('canvas');
@@ -102,11 +127,31 @@ async function drawShareCanvas(text) {
   ctx.font = '38px ' + SHARE_FONT;
   ctx.fillStyle = 'rgba(233, 237, 247, 0.92)';
   y += 50;
-  const maxLines = Math.max(3, Math.floor((SHARE_H - 260 - y) / 54));
+  const maxLines = Math.max(3, Math.floor((SHARE_H - (withQr ? 380 : 260) - y) / 54));
   wrapText(ctx, story, width, maxLines).forEach(l => {
     ctx.fillText(l, x, y);
     y += 54;
   });
+
+  // 底部：文字在左，二维码在右
+  if (withQr) {
+    const qrX = SHARE_W - x - QR_SIZE;
+    const qrY = SHARE_H - 80 - QR_SIZE;
+    drawQr(ctx, qrUrl, qrX, qrY);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(217, 197, 143, 0.5)';
+    ctx.fillRect(x, qrY + 20, 120, 2);
+    ctx.fillStyle = '#e9edf7';
+    ctx.font = '500 52px ' + SHARE_FONT;
+    ctx.fillText('GW: Choice', x, qrY + 92);
+    ctx.font = 'italic 34px ' + SHARE_FONT;
+    ctx.fillStyle = 'rgba(217, 197, 143, 0.95)';
+    ctx.fillText('Scan to begin your own life', x, qrY + 148);
+    ctx.font = '30px ' + SHARE_FONT;
+    ctx.fillStyle = 'rgba(233, 237, 247, 0.7)';
+    ctx.fillText('gw.starseateam.com', x, qrY + 196);
+    return canvas;
+  }
 
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(217, 197, 143, 0.5)';
@@ -121,7 +166,7 @@ async function drawShareCanvas(text) {
   return canvas;
 }
 
-async function drawShareImage(life) {
-  const canvas = await drawShareCanvas(life.text);
+async function drawShareImage(life, qrUrl) {
+  const canvas = await drawShareCanvas(life.text, qrUrl);
   return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
 }

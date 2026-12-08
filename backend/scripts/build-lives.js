@@ -13,6 +13,8 @@ const ROOT = path.join(__dirname, '../..');
 const SITE = 'https://gw.starseateam.com';
 const LIVES_DIR = path.join(ROOT, 'lives');
 const IMG_DIR = path.join(LIVES_DIR, 'img');
+// 示例人生配图底部的二维码：指向首页（没有个人邀请码），用来源标记区分扫码访问
+const SAMPLE_QR_URL = SITE + '/?utm_source=sample_image&utm_medium=qr';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const lives = JSON.parse(fs.readFileSync(path.join(LIVES_DIR, 'lives.json'), 'utf8'));
 const introsFile = path.join(LIVES_DIR, 'intros.json');
@@ -105,7 +107,7 @@ function renderImage(card, text) {
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&display=block" />
 </head><body><script>${card}</script><script>
-drawShareCanvas(${JSON.stringify(text).replace(/</g, '\\u003c')}).then(canvas => {
+drawShareCanvas(${JSON.stringify(text).replace(/</g, '\\u003c')}, ${JSON.stringify(SAMPLE_QR_URL)}).then(canvas => {
   const out = document.createElement('pre');
   out.id = 'image';
   out.textContent = canvas.toDataURL('image/jpeg', 0.86);
@@ -124,7 +126,7 @@ drawShareCanvas(${JSON.stringify(text).replace(/</g, '\\u003c')}).then(canvas =>
 
 function renderMissingImages() {
   fs.mkdirSync(IMG_DIR, { recursive: true });
-  const card = fs.readFileSync(path.join(ROOT, 'markdown.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'share-card.js'), 'utf8');
+  const card = ['markdown.js', 'qrcode.js', 'share-card.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   let count = 0;
   for (const page of pages) {
     const file = path.join(IMG_DIR, page.slug + '.jpg');

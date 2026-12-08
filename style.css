@@ -951,6 +951,30 @@ body {
   border-radius: 8px;
 }
 
+.invite-share {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: #007aff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.invite-share:hover {
+  background: #0066d6;
+}
+
+.invite-share:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .invite-copy {
   padding: 8px 14px;
   font: inherit;
