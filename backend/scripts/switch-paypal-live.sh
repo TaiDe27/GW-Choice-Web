@@ -1,6 +1,6 @@
 #!/bin/bash
 # 把 PayPal 从 Sandbox 切换到 Live：部署后端，换成 Live 的 Client ID、Secret 和 API 地址。
-# 目前只卖一次性商品，不创建订阅计划（计划 ID 清空，订阅接口不可用）。Secret 输入时不显示，也不会写进任何文件。
+# 目前只卖一次性商品，不创建订阅计划（计划 ID 设为 none，订阅接口不可用）。Secret 输入时不显示，也不会写进任何文件。
 # 用法：bash scripts/switch-paypal-live.sh（在 backend 目录运行）；之后把 Live Client ID 填进网站的 config.js
 set -e
 cd "$(dirname "$0")/.."
@@ -26,7 +26,7 @@ sam deploy --stack-name gw-choice-web --region ap-southeast-2 --resolve-s3 \
   PaypalClientId="$PAYPAL_CLIENT_ID" \
   PaypalClientSecret="$PAYPAL_CLIENT_SECRET" \
   PaypalApiBase=https://api-m.paypal.com \
-  PaypalPlanWeekly= \
-  PaypalPlanMonthly= \
-  PaypalPlanYearly=
+  PaypalPlanWeekly=none \
+  PaypalPlanMonthly=none \
+  PaypalPlanYearly=none
 echo "PayPal is now Live."
