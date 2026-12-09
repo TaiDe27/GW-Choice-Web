@@ -87,7 +87,7 @@ function liveText() {
       if (!text) {
         $('loading').hidden = true;
         showLife();
-        window.scrollTo(0, 0);
+        $('app').scrollTop = 0;
       }
       text += delta;
       if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(text); });
@@ -164,7 +164,7 @@ async function choose(choice) {
     if (!result.ok) throw new Error(result.message || 'Failed to generate the next node, please try again');
     state.life = result.life;
     render(state.life.text);
-    window.scrollTo(0, 0);
+    $('app').scrollTop = 0;
   } catch (err) {
     console.error(err);
     if (state.life) render(state.life.text);
