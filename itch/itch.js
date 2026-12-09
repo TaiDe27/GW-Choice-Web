@@ -129,8 +129,11 @@ async function begin() {
     const result = await streamApi('/start', { fingerprint, ref: null }, live.onDelta).finally(live.stop);
     if (result.code === 'TRIAL_USED') return trialUsed();
     if (!result.ok) throw new Error(result.message || 'Birth failed, please try again');
-    state.guestToken = result.guestToken;
-    storage(result.guestToken);
+    // 已有访客身份时服务器直接返回那段人生，不会再发新的身份，这时保留原来的
+    if (result.guestToken) {
+      state.guestToken = result.guestToken;
+      storage(result.guestToken);
+    }
     state.life = result.life;
     showLife();
     render(state.life.text);
@@ -176,9 +179,10 @@ async function choose(choice) {
   }
 }
 
-// 再次打开时接着访客试玩；档案过期或 token 无效时清除
+// 再次打开时接着访客试玩；档案过期或 token 无效时清除。查完之前 Begin 不能点，避免带着旧身份重复开局
 async function resume() {
   if (!state.guestToken) return;
+  $('begin').disabled = true;
   try {
     const res = await fetch(API_BASE_URL + '/archive', { headers: authHeaders() });
     const result = await res.json();
@@ -192,6 +196,8 @@ async function resume() {
     }
   } catch (err) {
     console.error(err);
+  } finally {
+    $('begin').disabled = false;
   }
 }
 
