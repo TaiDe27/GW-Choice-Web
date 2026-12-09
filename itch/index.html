@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GW: Choice</title>
+  <!-- itch.io 启动页：GW: Choice 需要 Google / Apple 登录，不能在 itch.io 的 iframe 里运行，这里只负责在新窗口打开网站 -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400&display=swap" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+      color: #e9edf7;
+      background: radial-gradient(ellipse at 50% 38%, #111a33 0%, #070b18 55%, #03050c 100%);
+      overflow: hidden;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background-image:
+        radial-gradient(1px 1px at 23px 41px, #fff, transparent),
+        radial-gradient(1px 1px at 187px 133px, #cfd8ff, transparent),
+        radial-gradient(1.5px 1.5px at 301px 267px, #fff, transparent),
+        radial-gradient(1px 1px at 97px 311px, #fff, transparent),
+        radial-gradient(1.5px 1.5px at 241px 59px, #f3e6bd, transparent);
+      background-size: 347px 359px;
+      animation: twinkle 6s ease-in-out infinite alternate;
+    }
+    @keyframes twinkle { to { opacity: 0.55; } }
+    @keyframes breathe { 50% { opacity: 0.7; } }
+    .mark {
+      font-size: 96px;
+      line-height: 1;
+      text-shadow: 0 0 18px rgba(190, 205, 255, 0.55), 0 0 48px rgba(217, 197, 143, 0.3);
+      animation: breathe 5s ease-in-out infinite;
+    }
+    h1 { margin: 12px 0 10px; font-weight: 500; font-size: 40px; letter-spacing: 8px; }
+    p { margin: 0 auto; max-width: 460px; font-style: italic; font-size: 19px; line-height: 1.6; color: rgba(233, 237, 247, 0.78); }
+    .play {
+      display: inline-block;
+      margin-top: 30px;
+      padding: 13px 52px;
+      color: #e9edf7;
+      border: 1px solid rgba(217, 197, 143, 0.7);
+      border-radius: 28px;
+      font-size: 20px;
+      letter-spacing: 3px;
+      text-decoration: none;
+    }
+    .play:hover, .play:focus-visible { background: rgba(217, 197, 143, 0.14); }
+    .note { margin-top: 18px; font-size: 14px; font-style: normal; color: rgba(233, 237, 247, 0.55); }
+    .note a { color: rgba(233, 237, 247, 0.8); }
+  </style>
+</head>
+<body>
+  <div class="mark" aria-hidden="true">∞</div>
+  <h1>GW: Choice</h1>
+  <p>Somewhere among countless parallel universes, a version of you is about to open its eyes.</p>
+  <a class="play" href="https://gw.starseateam.com/?utm_source=itch&amp;utm_medium=launcher" target="_blank" rel="noopener">Play</a>
+  <p class="note">Opens in a new tab. If nothing happens, go to <a href="https://gw.starseateam.com/?utm_source=itch&amp;utm_medium=launcher" target="_blank" rel="noopener">gw.starseateam.com</a></p>
+</body>
+</html>
