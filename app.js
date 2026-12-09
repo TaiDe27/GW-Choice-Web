@@ -2,7 +2,7 @@
 const PAYWALL_NODE_INDEX = 4; // 前 3 次选择免费，需与后端一致
 const GUEST_NODE_LIMIT = 2; // 访客只能做第 1 次选择，第 2 次选择前要登录，需与后端一致
 const GUEST_KEY = 'gwGuestToken';
-const SESSION_KEY = 'gwSession'; // Apple 登录后服务器签发的会话 token（30 天）
+const SESSION_KEY = 'gwSession'; // Google / Apple 登录后服务器签发的会话 token（30 天）
 const LAST_SIGNIN_KEY = 'gwLastSignin'; // 上次用哪种方式登录（google / apple），显示在登录按钮下方
 const REF_KEY = 'gwRef'; // 打开邀请链接（?ref=邀请码）时记下，访客开局时带给服务器
 
@@ -43,7 +43,7 @@ function setUserProperties() {
   if (!window.gtag) return;
   const account = state.account || {};
   window.gtag('set', 'user_properties', {
-    signin_method: state.idToken ? 'google' : state.sessionToken ? 'apple' : 'guest',
+    signin_method: state.sessionToken ? (storage(LAST_SIGNIN_KEY) === 'apple' ? 'apple' : 'google') : 'guest',
     is_paying: account.paid ? 'yes' : 'no',
     lifetime_owner: account.lifetime ? 'yes' : 'no'
   });
@@ -54,7 +54,7 @@ let signUpTracked = false;
 function trackSignUp() {
   if (signUpTracked) return;
   signUpTracked = true;
-  track('sign_up', { method: state.idToken ? 'Google' : 'Apple' });
+  track('sign_up', { method: storage(LAST_SIGNIN_KEY) === 'apple' ? 'Apple' : 'Google' });
 }
 
 // 玩到第几个节点：3 是免费的最后一步，之后是付费后继续玩的深度
@@ -98,9 +98,8 @@ const PHRASE_SECONDS = 2;
 
 
 const state = {
-  idToken: null,
   guestToken: storage(GUEST_KEY), // 访客试玩的身份，登录合并后清除
-  sessionToken: storage(SESSION_KEY), // Apple 登录；Google 登录用 idToken
+  sessionToken: storage(SESSION_KEY), // Google 或 Apple 登录后服务器签发的 30 天会话
   lifeState: null,
   loading: false,
   pendingKey: '',
@@ -168,7 +167,7 @@ function setGuestToken(token) {
 }
 
 function isSignedIn() {
-  return !!(state.idToken || state.sessionToken);
+  return !!state.sessionToken;
 }
 
 function setSession(token) {
@@ -191,9 +190,8 @@ function signedOut(msg) {
   showWelcomeTip(msg);
 }
 
-// 已登录用 Google ID token 或 Apple 登录的会话 token；否则用访客 token；都没有时不带（访客开局）
+// 已登录用会话 token（Google / Apple 登录换来的）；否则用访客 token；都没有时不带（访客开局）
 function authHeaders() {
-  if (state.idToken) return { Authorization: 'Bearer ' + state.idToken };
   if (state.sessionToken) return { Authorization: 'Session ' + state.sessionToken };
   if (state.guestToken) return { Authorization: 'Guest ' + state.guestToken };
   return {};
@@ -202,7 +200,11 @@ function authHeaders() {
 function api(path, options) {
   const opts = Object.assign({ headers: {} }, options || {});
   opts.headers = Object.assign({ 'Content-Type': 'application/json' }, authHeaders(), opts.headers);
-  return fetch(window.APP_CONFIG.API_BASE_URL + path, opts).then(res => res.json());
+  return fetch(window.APP_CONFIG.API_BASE_URL + path, opts).then(async res => {
+    const data = await res.json();
+    if (res.status === 401 || data.code === 'AUTH_REQUIRED') sessionExpired();
+    return data;
+  });
 }
 
 // 开局 / 下一节点走流式接口：逐行读取 JSON，{ delta } 是模型新生成的文字，其他行是最终结果
@@ -238,8 +240,24 @@ function streamApi(path, body, onDelta) {
     if (!result) {
       throw new Error('Connection lost, please try again');
     }
+    if (result.code === 'AUTH_REQUIRED') sessionExpired();
     return result;
   });
+}
+
+// 登录失效（会话过期或已在服务器上删除）：清除登录状态；在人生页面时直接弹出登录窗口，登录后接着刚才的选择
+function sessionExpired() {
+  if (!isSignedIn()) return;
+  setSession(null);
+  state.account = null;
+  renderCreditLine();
+  if (!el.lifeScreen.hidden && state.lifeState) {
+    el.paywall.hidden = true;
+    openSignin(state.pendingKey);
+    showSigninTip('Your sign-in has expired. Please sign in again to keep going.');
+  } else {
+    signedOut('Please sign in again.');
+  }
 }
 
 // 生成中的文字：第一段到达时关掉等待页并调用 onFirst，之后每帧最多渲染一次；结束或出错时先 stop()
@@ -331,11 +349,20 @@ function renderLastSignin() {
   });
 }
 
+// Google 登录：用 Google 的 ID token（1 小时有效）向服务器换 30 天会话
 function onGoogleSignIn(response) {
-  state.idToken = response.credential;
-  storage(LAST_SIGNIN_KEY, 'google');
-  track('login', { method: 'Google' });
-  onSignedIn();
+  streamApi('/auth/google', { idToken: response.credential }, () => {})
+    .then(result => {
+      if (!result.ok) throw new Error(result.message || 'Google sign-in failed. Please try again.');
+      setSession(result.sessionToken);
+      storage(LAST_SIGNIN_KEY, 'google');
+      track('login', { method: 'Google' });
+      onSignedIn();
+    })
+    .catch(err => {
+      console.error(err);
+      showSigninError(err.message || 'Google sign-in failed. Please try again.');
+    });
 }
 
 // Google 或 Apple 登录成功后（Apple 用户再次打开页面时也会调用）
@@ -370,10 +397,7 @@ function claimGuest() {
   streamApi('/claim', { guestToken: state.guestToken }, () => {})
     .then(result => {
       hideLoading();
-      if (result.code === 'AUTH_REQUIRED' && state.sessionToken) {
-        signedOut('Please sign in again.'); // Apple 登录的会话已在服务器上删除或过期
-        return;
-      }
+      if (result.code === 'AUTH_REQUIRED') return; // 登录失效，已由 sessionExpired() 处理
       if (!result.ok) throw new Error(result.message || 'Could not save your life, please try again.');
       setGuestToken(null);
       el.signinModal.hidden = true;
@@ -577,13 +601,16 @@ function checkArchive() {
         state.lifeState = result.archive;
         showLifeScreen();
         renderState(state.lifeState);
+        // 登录失效后重新登录：接着做刚才的选择
+        if (state.pendingKey) {
+          const key = state.pendingKey;
+          state.pendingKey = '';
+          el.signinModal.hidden = true;
+          choose(key);
+        }
         return;
       }
-      // Apple 登录的会话过期（30 天）或已在服务器上删除：清除后回到首页重新登录
-      if (result.code === 'AUTH_REQUIRED' && state.sessionToken) {
-        signedOut('Please sign in again.');
-        return;
-      }
+      if (result.code === 'AUTH_REQUIRED') return; // 登录失效，已由 sessionExpired() 处理
       if (result.ok && isSignedIn()) trackSignUp(); // 已登录但还没有人生：新账号
       showIntroScreen();
     })
@@ -705,6 +732,10 @@ function requestNextNode(key) {
   streamApi('/next', { nodeIndex: state.lifeState.nodeIndex, choiceKey: key }, live.onDelta)
     .then(result => {
       live.stop();
+      if (result.code === 'AUTH_REQUIRED') {
+        finish(); // 已弹出登录窗口，登录后自动接着这个选择
+        return;
+      }
       if (result.code === 'SIGN_IN_REQUIRED') {
         finish();
         openSignin(key);

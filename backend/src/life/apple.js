@@ -1,8 +1,8 @@
 // backend/src/life/apple.js
-// Sign in with Apple（网页弹窗方式）：校验 Apple 签发的 identity token（RS256 JWT，用 Apple 公开的 JWKS 验签），
+// 登录换会话：Sign in with Apple（网页弹窗方式）：校验 Apple 签发的 identity token（RS256 JWT，用 Apple 公开的 JWKS 验签），
 // 然后签发我们自己的 30 天会话 token。不需要 Apple 私钥
 const crypto = require('crypto');
-const { failBody, readBody, signSession } = require('./common');
+const { failBody, readBody, signSession, verifyGoogleToken } = require('./common');
 
 const APPLE_ISSUER = 'https://appleid.apple.com';
 const APPLE_KEYS_URL = 'https://appleid.apple.com/auth/keys';
@@ -55,4 +55,11 @@ async function signInWithApple(apiEvent) {
   return Object.assign({ ok: true }, await signSession('apple:' + sub));
 }
 
-module.exports = { verifyAppleToken, signInWithApple };
+// Google 登录同样换成 30 天会话：Google 的 ID token 1 小时就过期，而且服务器清空会话时 Google 登录也要一起失效
+async function signInWithGoogle(apiEvent) {
+  const sub = await verifyGoogleToken(readBody(apiEvent).idToken);
+  if (!sub) return failBody('AUTH_REQUIRED', 'Google sign-in failed. Please try again.');
+  return Object.assign({ ok: true }, await signSession(sub));
+}
+
+module.exports = { verifyAppleToken, signInWithApple, signInWithGoogle };

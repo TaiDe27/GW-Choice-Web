@@ -7,7 +7,7 @@ const { startLife } = require('./start');
 const { nextNode } = require('./next');
 const { checkTrial, startGuest, claimGuest } = require('./guest');
 const { getReferral, claimReward } = require('./referral');
-const { signInWithApple } = require('./apple');
+const { signInWithApple, signInWithGoogle } = require('./apple');
 
 const ROUTES = { '/start': startLife, '/next': nextNode, '/claim': claimGuest, '/referral': getReferral, '/referral/claim': claimReward };
 
@@ -37,6 +37,8 @@ exports.handler = awslambda.streamifyResponse(async (apiEvent, responseStream) =
     result = await runOpen(() => checkTrial(apiEvent));
   } else if (path === '/auth/apple') {
     result = await runOpen(() => signInWithApple(apiEvent));
+  } else if (path === '/auth/google') {
+    result = await runOpen(() => signInWithGoogle(apiEvent));
   } else if (path === '/start' && !signedIn) {
     result = await runOpen(() => startGuest(apiEvent, onDelta));
   } else if (ROUTES[path]) {

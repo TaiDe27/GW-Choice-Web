@@ -14,6 +14,6 @@
 - LifeStateTable：人生档案
 - EntitlementTable：节点余额、订单、到账记录（Live 环境下删除前先向 PayPal 核对是否有已扣款的订单）
 - TrialTable：访客试玩记录（指纹 / IP 哈希）
-- SessionTable：Apple 登录的会话；删掉后浏览器里保存的 Apple 登录立即失效，否则用户仍处于登录状态
+- SessionTable：Google / Apple 登录的会话；删掉后浏览器里保存的登录立即失效，否则用户仍处于登录状态
 - ReferralTable：邀请码和邀请进度
 - FeedbackTable：意见对应的 GitHub Issue（删除只影响网站显示，GitHub 上的 Issue 不变）

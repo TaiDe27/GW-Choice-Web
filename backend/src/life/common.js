@@ -80,6 +80,16 @@ async function verifySession(token) {
   return item && item.expiresAt * 1000 > Date.now() ? item.userId : null;
 }
 
+// Google 登录：校验 Google ID token，返回 Google 账号的 sub（即 userId，和以前直接用 Google token 时相同）
+async function verifyGoogleToken(idToken) {
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken, audience: GOOGLE_CLIENT_ID });
+    return ticket.getPayload().sub || null;
+  } catch (err) {
+    return null;
+  }
+}
+
 function isGuest(userId) {
   return userId.startsWith(GUEST_PREFIX);
 }
@@ -202,6 +212,7 @@ module.exports = {
   signGuest,
   verifyGuest,
   signSession,
+  verifyGoogleToken,
   isGuest,
   lifePut,
   loadLife,
