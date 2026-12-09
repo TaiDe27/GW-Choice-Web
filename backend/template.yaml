@@ -104,6 +104,21 @@ Resources:
         - AttributeName: key
           KeyType: HASH
 
+  # Apple 登录的会话：删除记录即让浏览器里保存的登录 token 失效；30 天后由 TTL 自动删除
+  SessionTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: sessionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: sessionId
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
   # 访客试玩记录：浏览器指纹和 IP 的 HMAC 哈希，终身只能试玩一次
   TrialTable:
     Type: AWS::DynamoDB::Table
@@ -177,8 +192,12 @@ Resources:
           REFERRAL_TABLE_NAME: !Ref ReferralTable
           FEEDBACK_TABLE_NAME: !Ref FeedbackTable
           GUEST_SECRET: !Ref GuestSecret
+          SESSION_TABLE_NAME: !Ref SessionTable
           APPLE_CLIENT_ID: !Ref AppleServicesId
       Policies:
+        # Apple 登录：签发和校验会话
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SessionTable
         - DynamoDBCrudPolicy:
             TableName: !Ref LifeStateTable
         # 生成节点时扣减节点余额
@@ -214,7 +233,10 @@ Resources:
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           STATE_TABLE_NAME: !Ref LifeStateTable
           GUEST_SECRET: !Ref GuestSecret
+          SESSION_TABLE_NAME: !Ref SessionTable
       Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref SessionTable
         - DynamoDBReadPolicy:
             TableName: !Ref LifeStateTable
       Events:
@@ -241,7 +263,10 @@ Resources:
           PAYPAL_PLAN_MONTHLY: !Ref PaypalPlanMonthly
           PAYPAL_PLAN_YEARLY: !Ref PaypalPlanYearly
           GUEST_SECRET: !Ref GuestSecret
+          SESSION_TABLE_NAME: !Ref SessionTable
       Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref SessionTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EntitlementTable
       Events:
@@ -300,7 +325,10 @@ Resources:
           GITHUB_FEEDBACK_TOKEN: !Ref GithubFeedbackToken
           GITHUB_FEEDBACK_REPO: !Ref GithubFeedbackRepo
           GUEST_SECRET: !Ref GuestSecret
+          SESSION_TABLE_NAME: !Ref SessionTable
       Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref SessionTable
         - DynamoDBCrudPolicy:
             TableName: !Ref FeedbackTable
       Events:

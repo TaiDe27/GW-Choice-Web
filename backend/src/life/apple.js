@@ -52,7 +52,7 @@ async function verifyAppleToken(token) {
 async function signInWithApple(apiEvent) {
   const sub = await verifyAppleToken(readBody(apiEvent).idToken);
   if (!sub) return failBody('AUTH_REQUIRED', 'Apple sign-in failed. Please try again.');
-  return Object.assign({ ok: true }, signSession('apple:' + sub));
+  return Object.assign({ ok: true }, await signSession('apple:' + sub));
 }
 
 module.exports = { verifyAppleToken, signInWithApple };

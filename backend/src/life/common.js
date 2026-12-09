@@ -51,23 +51,33 @@ function verifyGuest(token) {
 }
 
 // 会话 token：Apple 登录后由服务器签发（Apple 自己的凭证只有 10 分钟有效），30 天有效。
-// 格式 <base64url(userId)>.<过期时间戳>.<签名>；PayPal、意见函数里有同样的校验
+// 每个会话在 SessionTable 里有一条记录，删掉记录（例如清空账号时）浏览器里保存的 token 立即失效。
+// 格式 <sessionId>.<签名>；PayPal、意见函数里有同样的校验
+const SESSION_TABLE_NAME = process.env.SESSION_TABLE_NAME;
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 
-function signSession(userId) {
+async function signSession(userId) {
+  const sessionId = crypto.randomUUID();
   const expiresAt = Date.now() + SESSION_TTL_MS;
-  const payload = Buffer.from(userId).toString('base64url') + '.' + expiresAt;
-  return { sessionToken: payload + '.' + hmac('session', payload), expiresAt };
+  await ddb.send(
+    new PutCommand({
+      TableName: SESSION_TABLE_NAME,
+      Item: { sessionId, userId, createdAt: Date.now(), expiresAt: Math.floor(expiresAt / 1000) }
+    })
+  );
+  return { sessionToken: sessionId + '.' + hmac('session', sessionId), expiresAt };
 }
 
-function verifySession(token) {
+async function verifySession(token) {
   if (!GUEST_SECRET || typeof token !== 'string') return null;
-  const [user, expiresAt, sig] = token.split('.');
-  if (!user || !expiresAt || !sig || Number(expiresAt) < Date.now()) return null;
-  const expected = Buffer.from(hmac('session', user + '.' + expiresAt));
+  const [sessionId, sig] = token.split('.');
+  if (!sessionId || !sig || token.split('.').length !== 2) return null;
+  const expected = Buffer.from(hmac('session', sessionId));
   const given = Buffer.from(sig);
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
-  return Buffer.from(user, 'base64url').toString();
+  const res = await ddb.send(new GetCommand({ TableName: SESSION_TABLE_NAME, Key: { sessionId }, ConsistentRead: true }));
+  const item = res.Item;
+  return item && item.expiresAt * 1000 > Date.now() ? item.userId : null;
 }
 
 function isGuest(userId) {
@@ -80,7 +90,7 @@ async function verifyUser(apiEvent) {
   try {
     const headers = apiEvent.headers || {};
     const authHeader = (headers.authorization || headers.Authorization || '').trim();
-    if (/^Session\s+/i.test(authHeader)) return verifySession(authHeader.replace(/^Session\s+/i, ''));
+    if (/^Session\s+/i.test(authHeader)) return await verifySession(authHeader.replace(/^Session\s+/i, ''));
     if (/^Guest\s+/i.test(authHeader)) {
       const guestId = verifyGuest(authHeader.replace(/^Guest\s+/i, ''));
       return guestId ? GUEST_PREFIX + guestId : null;

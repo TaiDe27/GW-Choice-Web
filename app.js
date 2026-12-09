@@ -176,6 +176,21 @@ function setSession(token) {
   storage(SESSION_KEY, token);
 }
 
+// 会话失效：清除登录状态，回到首页显示登录按钮
+function signedOut(msg) {
+  setSession(null);
+  state.account = null;
+  state.lifeState = null;
+  el.lifeScreen.hidden = true;
+  el.introScreen.hidden = true;
+  el.welcomeScreen.hidden = false;
+  el.signinModal.hidden = true;
+  el.paywall.hidden = true;
+  el.beginBtn.hidden = false;
+  showGoogleBox();
+  showWelcomeTip(msg);
+}
+
 // 已登录用 Google ID token 或 Apple 登录的会话 token；否则用访客 token；都没有时不带（访客开局）
 function authHeaders() {
   if (state.idToken) return { Authorization: 'Bearer ' + state.idToken };
@@ -355,6 +370,10 @@ function claimGuest() {
   streamApi('/claim', { guestToken: state.guestToken }, () => {})
     .then(result => {
       hideLoading();
+      if (result.code === 'AUTH_REQUIRED' && state.sessionToken) {
+        signedOut('Please sign in again.'); // Apple 登录的会话已在服务器上删除或过期
+        return;
+      }
       if (!result.ok) throw new Error(result.message || 'Could not save your life, please try again.');
       setGuestToken(null);
       el.signinModal.hidden = true;
@@ -554,12 +573,9 @@ function checkArchive() {
         renderState(state.lifeState);
         return;
       }
-      // Apple 登录的会话过期（30 天）：清除后回到首页重新登录
+      // Apple 登录的会话过期（30 天）或已在服务器上删除：清除后回到首页重新登录
       if (result.code === 'AUTH_REQUIRED' && state.sessionToken) {
-        setSession(null);
-        el.feedback.hidden = true;
-        showGoogleBox();
-        showWelcomeTip('Please sign in again.');
+        signedOut('Please sign in again.');
         return;
       }
       if (result.ok && isSignedIn()) trackSignUp(); // 已登录但还没有人生：新账号

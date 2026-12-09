@@ -310,14 +310,16 @@ async function accountStatus(userId, { skipSync } = {}) {
 
 // ---- 入口 ----
 
-// Apple 登录后的会话 token（由 life 函数签发，见 backend/src/life/common.js）
-function verifySession(token) {
-  const [user, expiresAt, sig] = (token || '').split('.');
-  if (!GUEST_SECRET || !user || !expiresAt || !sig || Number(expiresAt) < Date.now()) return null;
-  const expected = Buffer.from(crypto.createHmac('sha256', GUEST_SECRET).update('session:' + user + '.' + expiresAt).digest('base64url'));
+// Apple 登录后的会话 token（由 life 函数签发并记在 SessionTable，见 backend/src/life/common.js）；会话记录被删除即失效
+async function verifySession(token) {
+  const parts = (token || '').split('.');
+  const [sessionId, sig] = parts;
+  if (!GUEST_SECRET || parts.length !== 2 || !sessionId || !sig) return null;
+  const expected = Buffer.from(crypto.createHmac('sha256', GUEST_SECRET).update('session:' + sessionId).digest('base64url'));
   const given = Buffer.from(sig);
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
-  return Buffer.from(user, 'base64url').toString();
+  const res = await ddb.send(new GetCommand({ TableName: process.env.SESSION_TABLE_NAME, Key: { sessionId }, ConsistentRead: true }));
+  return res.Item && res.Item.expiresAt * 1000 > Date.now() ? res.Item.userId : null;
 }
 
 // Authorization: "Bearer <Google ID token>" 或 "Session <会话 token>"（Apple 登录）；访客不能购买
@@ -325,7 +327,7 @@ async function verifyUser(apiEvent) {
   const headers = apiEvent.headers || {};
   const auth = (headers.authorization || headers.Authorization || '').trim();
   if (/^Session\s+/i.test(auth)) {
-    const userId = verifySession(auth.replace(/^Session\s+/i, ''));
+    const userId = await verifySession(auth.replace(/^Session\s+/i, ''));
     if (userId) return userId;
     throw new HttpError(401, 'Your session has expired. Please sign in again.');
   }
