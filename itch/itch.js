@@ -99,13 +99,14 @@ function liveText() {
   };
 }
 
-function trialUsed(msg) {
+function trialUsed() {
   storage(null);
   state.guestToken = null;
   $('begin').hidden = true;
   $('welcome').hidden = false;
   $('life').hidden = true;
-  showTip('welcome-tip', msg || 'You have already tried GW: Choice on this device or network. Sign in on our site to begin.');
+  // 服务器的提示是给网站用的（"Sign in to begin"），itch.io 里改成引导去网站
+  showTip('welcome-tip', 'You have already tried GW: Choice on this device or network. Tap the button below to sign in and begin your life on our website.');
   $('welcome-site').href = siteLink(false);
   $('welcome-site').hidden = false;
 }
@@ -123,10 +124,10 @@ async function begin() {
   try {
     const fingerprint = await window.getFingerprint();
     const trial = await streamApi('/trial', { fingerprint }, () => {});
-    if (!(trial.ok && trial.eligible)) return trialUsed(trial.message);
+    if (!(trial.ok && trial.eligible)) return trialUsed();
     const live = liveText();
     const result = await streamApi('/start', { fingerprint, ref: null }, live.onDelta).finally(live.stop);
-    if (result.code === 'TRIAL_USED') return trialUsed(result.message);
+    if (result.code === 'TRIAL_USED') return trialUsed();
     if (!result.ok) throw new Error(result.message || 'Birth failed, please try again');
     state.guestToken = result.guestToken;
     storage(result.guestToken);
