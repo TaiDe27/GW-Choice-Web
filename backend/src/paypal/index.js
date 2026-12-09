@@ -297,10 +297,15 @@ function publicSubscription(subs) {
   return current ? { plan: current.plan, status: current.status, nextBillingTime: current.nextBillingTime || null } : null;
 }
 
+// paid：买过任何东西（有到账的一次性订单或扣过款的订阅），用于统计里区分付费用户
 async function accountStatus(userId, { skipSync } = {}) {
-  const subs = skipSync ? await queryPrefix(userId, 'sub#') : await syncSubscriptions(userId);
+  const [subs, grants] = await Promise.all([
+    skipSync ? queryPrefix(userId, 'sub#') : syncSubscriptions(userId),
+    queryPrefix(userId, 'grant#')
+  ]);
   const account = (await getItem(userId, 'account')) || {};
-  return { ok: true, credits: account.credits || 0, lifetime: !!account.lifetime, subscription: publicSubscription(subs) };
+  const paid = grants.length > 0 || subs.some(s => (s.grantedCycles || 0) > 0);
+  return { ok: true, credits: account.credits || 0, lifetime: !!account.lifetime, paid, subscription: publicSubscription(subs) };
 }
 
 // ---- 入口 ----

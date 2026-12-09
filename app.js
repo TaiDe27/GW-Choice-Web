@@ -38,6 +38,52 @@ function track(name, params) {
   if (window.gtag) window.gtag('event', name, params || {});
 }
 
+// 用户属性：所有报告都能按登录方式、是否付费、是否 Lifetime 分组
+function setUserProperties() {
+  if (!window.gtag) return;
+  const account = state.account || {};
+  window.gtag('set', 'user_properties', {
+    signin_method: state.idToken ? 'google' : state.sessionToken ? 'apple' : 'guest',
+    is_paying: account.paid ? 'yes' : 'no',
+    lifetime_owner: account.lifetime ? 'yes' : 'no'
+  });
+}
+
+// 新账号第一次登录（区别于老用户的 login），每次打开页面最多记一次
+let signUpTracked = false;
+function trackSignUp() {
+  if (signUpTracked) return;
+  signUpTracked = true;
+  track('sign_up', { method: state.idToken ? 'Google' : 'Apple' });
+}
+
+// 玩到第几个节点：3 是免费的最后一步，之后是付费后继续玩的深度
+const MILESTONES = [3, 5, 10, 20, 50];
+function trackMilestone(nodeIndex) {
+  if (MILESTONES.includes(nodeIndex)) track('milestone_node_' + nodeIndex);
+}
+
+// 阅读深度：在一个节点停留超过 30 秒，或读到 A/B 选项附近（至少停留 5 秒），记一次 node_read
+const NODE_READ_SECONDS = 30;
+const nodeView = { index: null, start: 0, read: false, timer: 0 };
+
+function secondsOnNode() {
+  return nodeView.start ? Math.round((Date.now() - nodeView.start) / 1000) : 0;
+}
+
+function markNodeRead(trigger) {
+  if (nodeView.read || nodeView.index == null) return;
+  nodeView.read = true;
+  track('node_read', { node_index: nodeView.index, trigger, seconds: secondsOnNode() });
+}
+
+function startNodeView(nodeIndex) {
+  if (nodeView.index === nodeIndex) return;
+  clearTimeout(nodeView.timer);
+  Object.assign(nodeView, { index: nodeIndex, start: Date.now(), read: false });
+  nodeView.timer = setTimeout(() => markNodeRead('time'), NODE_READ_SECONDS * 1000);
+}
+
 (function rememberReferral() {
   const params = new URLSearchParams(location.search);
   const ref = params.get('ref');
@@ -279,6 +325,7 @@ function onGoogleSignIn(response) {
 
 // Google 或 Apple 登录成功后（Apple 用户再次打开页面时也会调用）
 function onSignedIn() {
+  setUserProperties();
   el.signinOptions.hidden = true;
   el.beginBtn.hidden = true;
   el.signinLink.hidden = true;
@@ -321,6 +368,7 @@ function claimGuest() {
       renderState(state.lifeState);
       const key = state.pendingKey;
       state.pendingKey = '';
+      if (result.kept === 'guest') trackSignUp(); // 访客的人生转到了一个还没有人生的账号
       if (result.kept === 'account') {
         flashCenterToast('Welcome back — continuing your saved life.');
       } else if (key) {
@@ -514,6 +562,7 @@ function checkArchive() {
         showWelcomeTip('Please sign in again.');
         return;
       }
+      if (result.ok && isSignedIn()) trackSignUp(); // 已登录但还没有人生：新账号
       showIntroScreen();
     })
     .catch(err => {
@@ -603,6 +652,7 @@ el.continueBtn.addEventListener('click', () => {
 function renderState(life, scrollTop) {
   el.nodeText.innerHTML = renderNode(life.text);
   el.lifeTip.hidden = true;
+  startNodeView(life.nodeIndex);
   renderCreditLine();
   if (scrollTop !== false) window.scrollTo(0, 0); // Scroll back to the top after rendering a new node
 }
@@ -657,6 +707,7 @@ function requestNextNode(key) {
 
       state.lifeState = result.life;
       track('node_generated', { node_index: result.life.nodeIndex });
+      trackMilestone(result.life.nodeIndex);
       if (state.account && result.credits != null) state.account.credits = result.credits;
       finish();
       renderState(state.lifeState, false);
@@ -688,6 +739,7 @@ function showCenterToast(msg) {
 
 function choose(key) {
   if (state.loading) return;
+  track('choice_made', { node_index: state.lifeState.nodeIndex, choice: key, seconds: secondsOnNode() });
   if (!isSignedIn() && state.lifeState.nodeIndex >= GUEST_NODE_LIMIT) {
     openSignin(key);
     return;
@@ -744,7 +796,8 @@ function applyAccount(result) {
     // 接口失败（多半是 Google 登录凭证过期）不能当作“没有余额”
     throw new Error(result.message || 'Could not check your nodes. Please refresh the page and sign in again.');
   }
-  state.account = { credits: result.credits, lifetime: result.lifetime, subscription: result.subscription };
+  state.account = { credits: result.credits, lifetime: result.lifetime, paid: result.paid, subscription: result.subscription };
+  setUserProperties();
   renderCreditLine();
   if (!el.paywall.hidden) renderStore();
   return state.account;
@@ -947,6 +1000,8 @@ el.inviteCopy.addEventListener('click', () => {
 });
 
 el.paywallClose.addEventListener('click', () => {
+  // 没付款就关掉收费框：衡量价格的阻力（付款成功后收费框会自动关闭，不会走到这里）
+  track('paywall_closed', { reason: state.pendingKey ? 'no_nodes' : 'manage', selected: state.selected || 'none' });
   el.paywall.hidden = true;
 });
 
@@ -993,10 +1048,19 @@ function trackPurchase(key, transactionId) {
 function paypalOptions(key) {
   const onError = err => {
     console.error(err);
+    track('purchase_failed', { item_id: key, reason: 'paypal_error' });
     showStoreTip(err.message || 'Payment failed, please try again.');
   };
   return {
-    createOrder: () => storeRequest('/paypal/create-order', { product: key }).then(r => r.orderId),
+    createOrder: () => {
+      const product = PRODUCTS[key];
+      track('begin_checkout', {
+        value: parseFloat(product.price.replace('$', '')),
+        currency: 'USD',
+        items: [{ item_id: key, item_name: product.name }]
+      });
+      return storeRequest('/paypal/create-order', { product: key }).then(r => r.orderId);
+    },
     onApprove: data =>
       storeRequest('/paypal/capture-order', { orderId: data.orderID })
         .then(result => {
@@ -1006,6 +1070,7 @@ function paypalOptions(key) {
         })
         .catch(err => {
           console.error(err);
+          track('purchase_failed', { item_id: key, reason: 'capture_failed' });
           showStoreTip('We could not confirm your payment. If you were charged, tap Restore Purchase. Please do not pay again.');
         }),
     onError
@@ -1197,6 +1262,13 @@ el.shareCopy.addEventListener('click', () => {
   else showShareTip(link);
   track('share', { method: 'copy_link' });
 });
+
+// 读到 A/B 选项附近（至少在这个节点停留 5 秒，避免短节点一打开就算读过）
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(entries => {
+    if (entries.some(e => e.isIntersecting) && secondsOnNode() >= 5) markNodeRead('scroll');
+  }, { threshold: 0.5 }).observe(el.choiceA);
+}
 
 renderGoogleButton();
 initApple();
