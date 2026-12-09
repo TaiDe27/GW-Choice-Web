@@ -4,22 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GW: Choice</title>
-  <!-- itch.io 启动页：GW: Choice 需要 Google / Apple 登录，不能在 itch.io 的 iframe 里运行，这里只负责在新窗口打开网站 -->
+  <!-- itch.io 精简版：不登录玩前 2 个节点（访客试玩），第 2 次选择时带着这段人生跳到 gw.starseateam.com 登录继续 -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400&display=swap" />
   <style>
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; }
+    html, body { margin: 0; min-height: 100%; }
     body {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      text-align: center;
-      font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: #e9edf7;
-      background: radial-gradient(ellipse at 50% 38%, #111a33 0%, #070b18 55%, #03050c 100%);
-      overflow: hidden;
+      background: radial-gradient(ellipse at 50% 38%, #111a33 0%, #070b18 55%, #03050c 100%) fixed;
     }
     body::before {
       content: "";
@@ -33,39 +26,70 @@
         radial-gradient(1px 1px at 97px 311px, #fff, transparent),
         radial-gradient(1.5px 1.5px at 241px 59px, #f3e6bd, transparent);
       background-size: 347px 359px;
-      animation: twinkle 6s ease-in-out infinite alternate;
     }
-    @keyframes twinkle { to { opacity: 0.55; } }
-    @keyframes breathe { 50% { opacity: 0.7; } }
-    .mark {
-      font-size: 96px;
-      line-height: 1;
-      text-shadow: 0 0 18px rgba(190, 205, 255, 0.55), 0 0 48px rgba(217, 197, 143, 0.3);
-      animation: breathe 5s ease-in-out infinite;
-    }
-    h1 { margin: 12px 0 10px; font-weight: 500; font-size: 40px; letter-spacing: 8px; }
-    p { margin: 0 auto; max-width: 460px; font-style: italic; font-size: 19px; line-height: 1.6; color: rgba(233, 237, 247, 0.78); }
-    .play {
-      display: inline-block;
-      margin-top: 30px;
-      padding: 13px 52px;
-      color: #e9edf7;
-      border: 1px solid rgba(217, 197, 143, 0.7);
-      border-radius: 28px;
-      font-size: 20px;
-      letter-spacing: 3px;
-      text-decoration: none;
-    }
-    .play:hover, .play:focus-visible { background: rgba(217, 197, 143, 0.14); }
-    .note { margin-top: 18px; font-size: 14px; font-style: normal; color: rgba(233, 237, 247, 0.55); }
-    .note a { color: rgba(233, 237, 247, 0.8); }
+    [hidden] { display: none !important; }
+    .screen { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 20px; text-align: center; }
+    .serif { font-family: "Cormorant Garamond", Georgia, serif; }
+    .mark { font-size: 84px; line-height: 1; text-shadow: 0 0 18px rgba(190, 205, 255, 0.55), 0 0 48px rgba(217, 197, 143, 0.3); }
+    h1 { margin: 10px 0; font-weight: 500; font-size: 38px; letter-spacing: 8px; }
+    .sub { margin: 0 auto; max-width: 460px; font-style: italic; font-size: 19px; line-height: 1.6; color: rgba(233, 237, 247, 0.78); }
+    .btn { display: inline-block; margin-top: 26px; padding: 12px 48px; color: #e9edf7; background: none; border: 1px solid rgba(217, 197, 143, 0.7); border-radius: 28px; font: 500 20px "Cormorant Garamond", Georgia, serif; letter-spacing: 3px; text-decoration: none; cursor: pointer; }
+    .btn:hover, .btn:focus-visible { background: rgba(217, 197, 143, 0.14); }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .tip { margin: 16px auto 0; max-width: 460px; font-size: 14px; color: #ffb4a2; }
+    .note { margin-top: 14px; font-size: 13px; color: rgba(233, 237, 247, 0.55); }
+    .note a { color: rgba(233, 237, 247, 0.85); }
+    .life { max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; }
+    .node { padding: 20px 22px; background: rgba(255, 255, 255, 0.96); color: #24243e; border-radius: 16px; line-height: 1.7; font-size: 15px; }
+    .node table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .node th, .node td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left; }
+    .node th { color: #888; font-weight: 500; }
+    .choices { display: flex; gap: 12px; margin-top: 14px; }
+    .choice { flex: 1; padding: 15px; font: 700 17px -apple-system, BlinkMacSystemFont, sans-serif; color: #24243e; background: #fff; border: 1px solid #e4e2de; border-radius: 14px; cursor: pointer; }
+    .choice:disabled { opacity: 0.5; cursor: default; }
+    .loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(3, 5, 12, 0.92); z-index: 10; }
+    .loading p { font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-size: 22px; }
+    .handoff { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(3, 5, 12, 0.85); z-index: 20; }
+    .card { max-width: 420px; padding: 28px 24px; text-align: center; background: #0d1224; border: 1px solid rgba(217, 197, 143, 0.35); border-radius: 18px; }
+    .card h2 { margin: 0 0 10px; font: 500 28px "Cormorant Garamond", Georgia, serif; color: #d9c58f; }
+    .card p { margin: 0; line-height: 1.6; color: rgba(233, 237, 247, 0.85); }
   </style>
 </head>
 <body>
-  <div class="mark" aria-hidden="true">∞</div>
-  <h1>GW: Choice</h1>
-  <p>Somewhere among countless parallel universes, a version of you is about to open its eyes.</p>
-  <a class="play" href="https://gw.starseateam.com/?utm_source=itch&amp;utm_medium=launcher" target="_blank" rel="noopener">Play</a>
-  <p class="note">Opens in a new tab. If nothing happens, go to <a href="https://gw.starseateam.com/?utm_source=itch&amp;utm_medium=launcher" target="_blank" rel="noopener">gw.starseateam.com</a></p>
+  <section class="screen" id="welcome">
+    <div class="mark serif" aria-hidden="true">∞</div>
+    <h1 class="serif">GW: Choice</h1>
+    <p class="sub serif">Somewhere among countless parallel universes, a version of you is about to open its eyes.</p>
+    <button type="button" class="btn" id="begin">Begin</button>
+    <p class="tip" id="welcome-tip" hidden></p>
+    <a class="btn" id="welcome-site" target="_blank" rel="noopener" hidden>Continue on gw.starseateam.com ↗</a>
+  </section>
+
+  <section class="life" id="life" hidden>
+    <article class="node" id="node"></article>
+    <div class="choices">
+      <button type="button" class="choice" data-choice="A">Choose A</button>
+      <button type="button" class="choice" data-choice="B">Choose B</button>
+    </div>
+    <p class="tip" id="life-tip" hidden></p>
+  </section>
+
+  <div class="loading" id="loading" hidden>
+    <div class="mark serif" aria-hidden="true">∞</div>
+    <p>Your fate is being written…</p>
+  </div>
+
+  <div class="handoff" id="handoff" hidden>
+    <div class="card">
+      <h2>Save your life and keep going</h2>
+      <p>Your life continues on gw.starseateam.com. Sign in there with Google or Apple; your next 2 choices are free.</p>
+      <a class="btn" id="handoff-link" target="_blank" rel="noopener">Continue my life ↗</a>
+      <p class="note">Opens in a new tab with your life and your choice.</p>
+    </div>
+  </div>
+
+  <script src="markdown.js"></script>
+  <script src="fingerprint.js"></script>
+  <script src="itch.js"></script>
 </body>
 </html>

@@ -162,8 +162,12 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
+        # itch.io 精简版（访客试玩前 2 个节点）从 itch.io 的游戏网域调用；付款等接口仍需要只能在本站获得的登录
         AllowOrigins:
           - !Ref AllowedOrigin
+          - https://html.itch.zone
+          - https://html-classic.itch.zone
+          - https://v6p9d9t4.ssl.hwcdn.net
         AllowMethods:
           - GET
           - POST
@@ -216,6 +220,9 @@ Resources:
         Cors:
           AllowOrigins:
             - !Ref AllowedOrigin
+            - https://html.itch.zone
+            - https://html-classic.itch.zone
+            - https://v6p9d9t4.ssl.hwcdn.net
           AllowMethods:
             - POST
           AllowHeaders:

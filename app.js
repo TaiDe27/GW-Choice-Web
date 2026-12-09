@@ -412,6 +412,12 @@ function resumeGuest() {
         state.lifeState = result.archive;
         showLifeScreen();
         renderState(state.lifeState);
+        // 从 itch.io 带来的选项：接着执行（第 2 次选择会弹出登录窗口，登录后自动继续）
+        if (state.handoffChoice) {
+          const key = state.handoffChoice;
+          state.handoffChoice = '';
+          choose(key);
+        }
       } else if (result.code === 'AUTH_REQUIRED' || result.ok) {
         setGuestToken(null);
       }
@@ -1288,6 +1294,19 @@ if ('IntersectionObserver' in window) {
 
 renderGoogleButton();
 initApple();
+// 从 itch.io 精简版跳过来：链接 # 后面带着访客 token 和玩家刚点的选项（不会发给服务器，也不进统计），读完从地址栏清掉
+(function receiveItchHandoff() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const token = params.get('guest');
+  if (!token) return;
+  setGuestToken(token);
+  const choice = params.get('choice');
+  state.handoffChoice = choice === 'A' || choice === 'B' ? choice : '';
+  state.pendingKey = state.handoffChoice; // 已登录时合并后直接执行这个选项
+  history.replaceState(null, '', location.pathname + location.search);
+  track('itch_handoff');
+})();
+
 // Apple 登录过的用户直接进入自己的人生；否则接着访客试玩（如果有）
 if (state.sessionToken) onSignedIn();
 else resumeGuest();
