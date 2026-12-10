@@ -1,6 +1,7 @@
 // backend/src/life/guest.js
 // 访客试玩：不登录就能开局，第 2 次选择时要求 Google 登录，登录后把访客的人生转到账号下。
-// 每个浏览器指纹、每个 IP 终身只能试玩一次；只保存它们的 HMAC 哈希，无法还原出原始值
+// 每个浏览器指纹、每个 IP 终身只能试玩一次；只保存它们的 HMAC 哈希，无法还原出原始值。
+// 拿不到指纹（例如隐私拦截插件拦下了 fingerprint.js）时只按 IP 限制
 const crypto = require('crypto');
 const { DeleteCommand, GetCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
 const { firstLife } = require('./preset');
@@ -38,11 +39,13 @@ function networkOf(ip) {
   return full.slice(0, 4).map(part => parseInt(part || '0', 16).toString(16)).join(':') + '::/64';
 }
 
-// 返回这次试玩要记录的两个键；指纹缺失或格式不对时返回 null（只能登录后再玩）
+// 返回这次试玩要记录的键：IP，加上指纹（有且格式正确时）；拿不到 IP 时返回 null（只能登录后再玩）
 function trialKeys(apiEvent, fingerprint) {
   const ip = networkOf(((apiEvent.requestContext || {}).http || {}).sourceIp);
-  if (!ip || typeof fingerprint !== 'string' || !FINGERPRINT.test(fingerprint)) return null;
-  return ['ip#' + hmac('ip', ip), 'fp#' + hmac('fp', fingerprint)];
+  if (!ip) return null;
+  const keys = ['ip#' + hmac('ip', ip)];
+  if (typeof fingerprint === 'string' && FINGERPRINT.test(fingerprint)) keys.push('fp#' + hmac('fp', fingerprint));
+  return keys;
 }
 
 async function trialUsed(keys) {

@@ -116,13 +116,21 @@ function handoff(choice) {
   $('handoff').hidden = false;
 }
 
+// 指纹拿不到（fingerprint.js 被隐私拦截插件拦下，或计算出错）时为 null，服务器改为只按网络限制试玩
+function fingerprintOrNull() {
+  if (typeof window.getFingerprint !== 'function') return Promise.resolve(null);
+  return Promise.resolve()
+    .then(() => window.getFingerprint())
+    .catch(() => null);
+}
+
 async function begin() {
   if (state.busy) return;
   state.busy = true;
   showTip('welcome-tip', '');
   $('loading').hidden = false;
   try {
-    const fingerprint = await window.getFingerprint();
+    const fingerprint = await fingerprintOrNull();
     const trial = await streamApi('/trial', { fingerprint }, () => {});
     if (!(trial.ok && trial.eligible)) return trialUsed();
     const live = liveText();

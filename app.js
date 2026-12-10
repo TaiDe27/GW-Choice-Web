@@ -484,14 +484,21 @@ el.signinLink.addEventListener('click', () => {
   showGoogleBox();
 });
 
+// 指纹拿不到（fingerprint.js 被隐私拦截插件拦下，或计算出错）时为 null，服务器改为只按网络限制试玩
+function fingerprintOrNull() {
+  if (typeof window.getFingerprint !== 'function') return Promise.resolve(null);
+  return Promise.resolve()
+    .then(() => window.getFingerprint())
+    .catch(() => null);
+}
+
 el.beginBtn.addEventListener('click', () => {
   if (state.loading) return;
   track('begin_click');
   state.loading = true;
   showWelcomeTip('');
   showCenterToast('One moment…');
-  window
-    .getFingerprint()
+  fingerprintOrNull()
     .then(fingerprint => streamApi('/trial', { fingerprint }, () => {}))
     .then(result => {
       if (result.ok && result.eligible) showIntroScreen();
@@ -655,7 +662,7 @@ el.continueBtn.addEventListener('click', () => {
   });
   // 没登录也没有访客身份时是访客开局，要带上指纹
   const guestStart = !isSignedIn() && !state.guestToken;
-  Promise.resolve(guestStart ? window.getFingerprint() : null)
+  (guestStart ? fingerprintOrNull() : Promise.resolve(null))
     .then(fingerprint => streamApi('/start', guestStart ? { fingerprint, ref: storage(REF_KEY) } : {}, live.onDelta))
     .then(result => {
       live.stop();
