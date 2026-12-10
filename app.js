@@ -919,12 +919,12 @@ function productCard(key) {
   const r = state.referral;
   const canClaim = !!r && r.claimable > 0;
   const lines = !r || (r.progress === 0 && r.rewards < r.maxRewards)
-    ? ['Invite 4 friends', 'Get 1 week free']
+    ? ['Invite friends\u00a0›', 'Get 1 week free']
     : canClaim
-      ? ['Claim free week', '4 of 4 friends']
+      ? ['Claim free week\u00a0›', '4 of 4 friends']
       : r.rewards >= r.maxRewards
         ? ['All rewards', 'claimed']
-        : [r.progress + ' of ' + r.friendsPerReward, 'friends joined'];
+        : [r.progress + ' of ' + r.friendsPerReward + '\u00a0›', 'friends joined'];
   invite.innerHTML = '';
   lines.forEach(text => {
     const span = document.createElement('span');
