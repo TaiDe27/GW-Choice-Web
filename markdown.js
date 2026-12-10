@@ -70,28 +70,38 @@ function renderMarkdown(text) {
 }
 
 // 显示前清理节点原文：去掉单独一行的 "Story" / "Narrative" 之类的小标题（正文保留），
-// 以及模型自己加的 "Simulation note" 说明段落（到下一个空行为止）
+// 模型自己加的 "Simulation note" / "Continuity note" 之类的说明（可能有好几段，到页脚、选项、分隔线、表格或标题为止），
+// 以及 "…Remaining Possibilities: ∞" 页脚之后除 "Choose A or B" 以外的内容
 const NODE_LABEL = /^(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:story|story text|narrative|plot|剧情正文|剧情)\s*(?:\*\*|__)?\s*[:：]?\s*(?:\*\*|__)?\s*$/i;
 const NODE_LABEL_PREFIX = /^(?:\*\*|__)?\s*(?:story|story text|narrative|plot|剧情正文)\s*(?:\*\*|__)?\s*[:：]\s*(?:\*\*|__)?\s*(?=\S)/i;
-const SIMULATION_NOTE = /^(?:#{1,6}\s*)?(?:\*\*|__|\*|_)?\s*(?:simulation|system)\s+(?:note|notes|rules|settings)\b/i;
+const SIMULATION_NOTE = /^(?:#{1,6}\s*)?(?:\*\*|__|\*|_)?\s*(?:simulation|system|continuity|world[- ]generation|generation|narrative)\s+(?:note|notes|rules|settings|mechanics|continuity)\b/i;
+const FOOTER = /remaining\s+possibilit(?:y|ies)\s*(?:\*\*|__)?\s*[:：]\s*(?:\*\*|__)?\s*∞/i;
+const NOTE_END = /^(?:#|---|\||(?:\*\*|__)?\s*[AB]\s*[·•])/;
+const CHOOSE_LINE = /^(?:\*\*|__|\*|_)?\s*choose\s+(?:\*\*)?a(?:\*\*)?\s+or\s+(?:\*\*)?b\b/i;
 
 function cleanNodeText(text) {
   const out = [];
   let skipping = false;
+  let afterFooter = false;
   for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
     const trimmed = line.trim();
+    if (afterFooter) {
+      if (!trimmed || CHOOSE_LINE.test(trimmed)) out.push(line);
+      continue;
+    }
     if (SIMULATION_NOTE.test(trimmed)) {
       skipping = true;
       continue;
     }
     if (skipping) {
-      if (!trimmed) skipping = false;
-      continue;
+      if (!(NOTE_END.test(trimmed) || FOOTER.test(trimmed) || CHOOSE_LINE.test(trimmed))) continue;
+      skipping = false;
     }
     if (NODE_LABEL.test(trimmed)) continue;
+    if (FOOTER.test(trimmed)) afterFooter = true;
     out.push(line.replace(NODE_LABEL_PREFIX, ''));
   }
-  return out.join('\n');
+  return out.join('\n').trimEnd();
 }
 
 function renderNode(text) {
