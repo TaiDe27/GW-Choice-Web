@@ -12,10 +12,6 @@ Parameters:
     Type: String
     Default: openai/gpt-chat-latest
     Description: OpenRouter 上使用的模型标识
-  ChineseUserIds:
-    Type: String
-    Default: ''
-    Description: 返回中文剧情的账号 userId（Google sub），逗号分隔；其他账号返回英文
   GoogleClientId:
     Type: String
     Description: Google OAuth 客户端 ID，用于校验前端登录传来的 ID Token
@@ -131,6 +127,18 @@ Resources:
         - AttributeName: key
           KeyType: HASH
 
+  # 预存人生：20 个起点到第 4 个节点的全部原文，未付费用户的免费选择直接读取（backend/scripts/presets.js 生成并上传）
+  PresetTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: key
+          KeyType: HASH
+
   EntitlementTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -188,7 +196,6 @@ Resources:
         Variables:
           OPENROUTER_API_KEY: !Ref OpenRouterApiKey
           OPENROUTER_MODEL: !Ref OpenRouterModel
-          CHINESE_USER_IDS: !Ref ChineseUserIds
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           STATE_TABLE_NAME: !Ref LifeStateTable
           ENTITLEMENT_TABLE_NAME: !Ref EntitlementTable
@@ -198,7 +205,10 @@ Resources:
           GUEST_SECRET: !Ref GuestSecret
           SESSION_TABLE_NAME: !Ref SessionTable
           APPLE_CLIENT_ID: !Ref AppleServicesId
+          PRESET_TABLE_NAME: !Ref PresetTable
       Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PresetTable
         # Apple 登录：签发和校验会话
         - DynamoDBCrudPolicy:
             TableName: !Ref SessionTable
@@ -359,3 +369,6 @@ Outputs:
   LifeStreamUrl:
     Description: 开局 / 下一节点流式接口的地址（填进前端 config.js 的 LIFE_STREAM_URL，去掉末尾的 /）
     Value: !GetAtt LifeStreamFunctionUrl.FunctionUrl
+  PresetTableName:
+    Description: 预存人生的表名（backend/scripts/presets.js upload 写入）
+    Value: !Ref PresetTable

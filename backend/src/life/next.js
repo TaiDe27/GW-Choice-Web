@@ -2,6 +2,7 @@
 // 浏览器只传“当前节点号 + 选 A 还是 B”，对话历史和节点号都以服务器记录为准
 const { FIRST_PROMPT, generateNode, summarize } = require('./engine');
 const { failBody, readBody, isGuest, loadLife, saveLife, loadCredits, publicLife } = require('./common');
+const { presetNext, streamText } = require('./preset');
 
 // 前 26 个节点发完整对话；在第 26 个节点做选择时生成摘要，之后只发摘要和最近的节点
 const FULL_HISTORY_LIMIT = 26;
@@ -65,17 +66,25 @@ async function nextNode(userId, apiEvent, onDelta) {
     return failBody('PAYMENT_REQUIRED', 'You have no nodes left. Choose a plan to continue this life.', { credits: 0 });
   }
 
+  // 免费的选择先找预存内容；付费节点和找不到预存内容时由 AI 生成
+  const presetText = paid ? null : await presetNext(life, choiceKey);
   const choice = { role: 'user', content: choiceKey };
-  const [text, summary] = await Promise.all([
-    generateNode(userId, contextMessages(life).concat(choice), onDelta),
-    summaryRequest(life, choiceKey)
-  ]);
+  let text, summary;
+  if (presetText) {
+    text = presetText;
+    await streamText(text, onDelta);
+  } else {
+    [text, summary] = await Promise.all([generateNode(contextMessages(life).concat(choice), onDelta), summaryRequest(life, choiceKey)]);
+  }
   const reply = { role: 'assistant', content: text };
 
   // 有新摘要时只保留最新节点；没有时把这次的选择和新节点接在后面
   const next = summary
     ? { nodeIndex: life.nodeIndex + 1, messages: [reply], summary, usingSummary: true }
     : Object.assign({}, life, { nodeIndex: life.nodeIndex + 1, messages: life.messages.concat(choice, reply) });
+  // 记下预存人生走到哪条路径；一旦由 AI 生成就不再是预存人生
+  if (presetText) next.preset = { start: life.preset.start, path: life.preset.path + choiceKey };
+  else delete next.preset;
 
   await saveLife(userId, next, life.nodeIndex, paid);
   return { ok: true, life: publicLife(next), credits: paid ? credits - 1 : null };

@@ -198,16 +198,11 @@ B · 选择标题
 
 人类只是无限可能性中的一种。鼓励创造人类无法理解、无法想象的生命形式及其世界。`;
 
-// 默认返回英文；CHINESE_USER_IDS（逗号分隔的 userId，部署参数传入）中的账号不加这条，按提示词返回中文
-const CHINESE_USER_IDS = (process.env.CHINESE_USER_IDS || '').split(',').map(id => id.trim()).filter(Boolean);
-const ENGLISH_RULE = 'Write your entire response in English only. Do not use any Chinese characters.';
+// 所有账号都返回英文：提示词是中文，额外加一条要求全英文的 system 消息
+const LANGUAGE_MESSAGES = [{ role: 'system', content: 'Write your entire response in English only. Do not use any Chinese characters.' }];
 
-function languageMessages(userId) {
-  return CHINESE_USER_IDS.includes(userId) ? [] : [{ role: 'system', content: ENGLISH_RULE }];
-}
-
-function generateNode(userId, messages, onDelta) {
-  return callEngine(languageMessages(userId).concat(messages), NODE_PARAMS, onDelta);
+function generateNode(messages, onDelta) {
+  return callEngine(LANGUAGE_MESSAGES.concat(messages), NODE_PARAMS, onDelta);
 }
 
 // 摘要只供后续节点保持连贯，不展示给用户，用模型默认参数；摘要限 150 字，上限只为避免预占过多余额

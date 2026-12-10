@@ -84,4 +84,5 @@ window.APP_CONFIG = {
 - 生成规则是 `backend/src/life/engine.js` 里的 `FIRST_PROMPT`（作为对话的第一条消息原文发送），模型参数是同文件的 `NODE_PARAMS`，每次生成节点都会传；改完重新 `sam build && sam deploy`。
 - 每次生成都发送完整对话（提示词、每个节点原文、用户的选择 A/B）；在第 26 个节点做选择时让模型写一份摘要，之后只发提示词、摘要和最近的节点。
 - 开局和下一节点走流式接口（Lambda Function URL，部署输出 `LifeStreamUrl`，填进 `config.js` 的 `LIFE_STREAM_URL`），文字边生成边显示，不受 API Gateway 30 秒上限限制。
-- 模型返回的文本原样按 Markdown 渲染展示。`ChineseUserIds` 里的账号按提示词返回中文，其他账号额外加一条要求全英文的 system 消息。
+- 模型返回的文本原样按 Markdown 渲染展示。所有账号都额外加一条要求全英文的 system 消息。
+- 预存人生：`backend/scripts/presets.js` 生成 20 个起点、每个起点的 A/B 走到第 4 个节点（共 300 个节点）并上传到 PresetTable。未付费用户和访客开局随机抽一个起点，免费的 3 次选择直接返回预存内容（约 2.5 秒分段推完）；付费用户（买过节点或领过邀请奖励）开局走 AI。第 4 个节点做选择起扣节点、由 AI 接着生成。

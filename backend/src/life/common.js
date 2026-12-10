@@ -195,6 +195,14 @@ async function loadCredits(userId) {
   return (res.Item && res.Item.credits) || 0;
 }
 
+// 付费用户：买过节点或领过邀请奖励（只有这两种情况会创建 account 记录）
+async function isPaying(userId) {
+  const res = await ddb.send(
+    new GetCommand({ TableName: ENTITLEMENT_TABLE_NAME, Key: { userId, productId: 'account' }, ConsistentRead: true })
+  );
+  return !!res.Item;
+}
+
 // 发给浏览器的部分：节点号和当前节点原文，不含对话历史和摘要
 function publicLife(life) {
   return { nodeIndex: life.nodeIndex, text: life.messages[life.messages.length - 1].content };
@@ -218,5 +226,6 @@ module.exports = {
   loadLife,
   saveLife,
   loadCredits,
+  isPaying,
   publicLife
 };

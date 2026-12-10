@@ -3,7 +3,7 @@
 // 每个浏览器指纹、每个 IP 终身只能试玩一次；只保存它们的 HMAC 哈希，无法还原出原始值
 const crypto = require('crypto');
 const { DeleteCommand, GetCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
-const { FIRST_PROMPT, generateNode } = require('./engine');
+const { firstLife } = require('./preset');
 const { countFriend, validCode } = require('./referral');
 const {
   ddb,
@@ -67,9 +67,7 @@ async function startGuest(apiEvent, onDelta) {
 
   const guestId = crypto.randomUUID();
   const userId = GUEST_PREFIX + guestId;
-  const messages = [{ role: 'user', content: FIRST_PROMPT }];
-  const text = await generateNode(userId, messages, onDelta);
-  const life = { nodeIndex: 1, messages: messages.concat({ role: 'assistant', content: text }), summary: '', usingSummary: false };
+  const life = await firstLife(onDelta, true);
   // 通过邀请链接来的访客：登录后才算作邀请人的有效好友
   const referredBy = validCode(body.ref);
   if (referredBy) life.referredBy = referredBy;

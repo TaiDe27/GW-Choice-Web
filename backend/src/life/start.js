@@ -1,6 +1,6 @@
 // backend/src/life/start.js
-const { FIRST_PROMPT, generateNode } = require('./engine');
-const { failBody, isGuest, loadLife, saveLife, publicLife } = require('./common');
+const { failBody, isGuest, isPaying, loadLife, saveLife, publicLife } = require('./common');
+const { firstLife } = require('./preset');
 
 // onDelta 不为空时，模型生成的文字边生成边交给它（流式接口）
 async function startLife(userId, apiEvent, onDelta) {
@@ -14,14 +14,8 @@ async function startLife(userId, apiEvent, onDelta) {
     return failBody('TRIAL_USED', 'Your trial has ended. Sign in to begin.');
   }
 
-  const messages = [{ role: 'user', content: FIRST_PROMPT }];
-  const text = await generateNode(userId, messages, onDelta);
-  const life = {
-    nodeIndex: 1,
-    messages: messages.concat({ role: 'assistant', content: text }),
-    summary: '',
-    usingSummary: false
-  };
+  // 付费用户开新人生走 AI，其他账号用预存的起点
+  const life = await firstLife(onDelta, !(await isPaying(userId)));
   await saveLife(userId, life, null);
 
   return { ok: true, life: publicLife(life) };
