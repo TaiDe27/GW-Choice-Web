@@ -63,7 +63,7 @@
         "name": "Do I need an account to play?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No account is needed to begin. When you reach your second choice, you sign in with Google so your life is saved and you can continue on any device."
+          "text": "No. You can play and even buy nodes without an account. We recommend signing in with Google or Apple, though: without an account, your life and purchases are saved only in this browser, and you can't find them on another browser or device."
         }
       },
       {
@@ -179,7 +179,7 @@
         </details>
         <details class="faq-item">
           <summary>Do I need an account to play?</summary>
-          <p>No account is needed to begin. When you reach your second choice, you sign in with Google so your life is saved and you can continue on any device.</p>
+          <p>No. You can play and even buy nodes without an account. We recommend signing in with Google or Apple, though: without an account, your life and purchases are saved only in this browser, and you can't find them on another browser or device.</p>
         </details>
         <details class="faq-item">
           <summary>What can I be born as?</summary>
@@ -229,6 +229,8 @@
         <button type="button" class="choice-btn" id="choice-b">Choose B</button>
       </div>
       <button type="button" class="credit-line" id="credit-line" hidden></button>
+      <!-- 付过款但没登录的访客：一直提醒登录保存购买记录 -->
+      <button type="button" class="credit-line" id="signin-remind" hidden>Not signed in · <span class="credit-manage">Sign in to keep your purchases</span></button>
 
       <!-- 用户意见：发到我们的私有 GitHub 仓库，团队在 GitHub 上的回复也显示在这里 -->
       <div class="feedback" id="feedback">
@@ -248,6 +250,8 @@
         <button class="paywall-close" id="paywall-close" aria-label="Close">×</button>
         <h3 id="paywall-title">Your story continues</h3>
         <p class="store-desc" id="store-balance"></p>
+        <!-- 访客：付款前建议先登录 -->
+        <p class="store-desc store-signin-hint" id="store-signin-hint" hidden>You are not signed in. We recommend you <button type="button" class="link-btn" id="store-signin">sign in</button> first, so you can still find your purchase if you switch browsers or devices.</p>
         <div class="product-list" id="plan-list"></div>
         <div id="paypal-button-container"></div>
         <p class="store-desc">All plans are one-time payments, nothing renews automatically. Nodes you get never expire. All purchases are non-refundable.</p>
@@ -281,12 +285,12 @@
       </div>
     </div>
 
-    <!-- 访客做第 2 次选择时，要先登录保存人生 -->
+    <!-- 登录窗口：访客付款后提示登录保存购买记录（可以不登录），也用于登录失效后重新登录 -->
     <div class="paywall" id="signin-modal" hidden>
       <div class="paywall-card" role="dialog" aria-modal="true" aria-labelledby="signin-title">
         <button class="paywall-close" id="signin-close" aria-label="Close">×</button>
         <h3 id="signin-title">Save your life</h3>
-        <p class="store-desc">Sign in to save your life and keep going. Your next 2 choices are free.</p>
+        <p class="store-desc" id="signin-desc">Sign in to keep your life and purchases on any browser or device.</p>
         <div class="signin-modal-box" id="signin-modal-box"></div>
         <div class="signin-modal-apple">
         <button type="button" class="apple-btn" data-apple-signin>
@@ -297,6 +301,11 @@
         <p class="signin-last signin-last-light" data-signin-last hidden></p>
         <p class="signin-note signin-note-light">Use the same sign-in each time to keep your life and purchases.</p>
         <p class="store-tip" id="signin-tip" hidden></p>
+        <button type="button" class="restore-btn" id="signin-skip" hidden>Not now</button>
+        <div class="signin-warning" id="signin-warning" hidden>
+          <p>If you don't sign in, your purchase is saved only in this browser. If you shut down your computer, clear your browser data, or switch to another browser or device, we will not be able to find your purchase or your life.</p>
+          <button type="button" class="restore-btn" id="signin-continue">I understand, continue without signing in</button>
+        </div>
         <div class="legal-links"><a href="terms.html" target="_blank">Terms</a><span>·</span><a href="privacy.html" target="_blank">Privacy</a></div>
       </div>
     </div>

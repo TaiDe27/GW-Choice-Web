@@ -1,6 +1,5 @@
 // app.js
 const PAYWALL_NODE_INDEX = 4; // 前 3 次选择免费，需与后端一致
-const GUEST_NODE_LIMIT = 2; // 访客只能做第 1 次选择，第 2 次选择前要登录，需与后端一致
 const GUEST_KEY = 'gwGuestToken';
 const SESSION_KEY = 'gwSession'; // Google / Apple 登录后服务器签发的会话 token（30 天）
 const LAST_SIGNIN_KEY = 'gwLastSignin'; // 上次用哪种方式登录（google / apple），显示在登录按钮下方
@@ -103,7 +102,8 @@ const state = {
   lifeState: null,
   loading: false,
   pendingKey: '',
-  account: null, // { credits, lifetime, subscription }，以服务器为准
+  account: null, // { credits, lifetime, paid, subscription }，以服务器为准；访客也有（访客可以付款）
+  signinMode: '', // 登录窗口的用途：'purchase' 是访客付款后的提示（可以不登录）
   selected: '',
   renderedFor: null
 };
@@ -118,6 +118,14 @@ const el = {
   signinClose: document.getElementById('signin-close'),
   signinModalBox: document.getElementById('signin-modal-box'),
   signinTip: document.getElementById('signin-tip'),
+  signinTitle: document.getElementById('signin-title'),
+  signinDesc: document.getElementById('signin-desc'),
+  signinSkip: document.getElementById('signin-skip'),
+  signinWarning: document.getElementById('signin-warning'),
+  signinContinue: document.getElementById('signin-continue'),
+  signinRemind: document.getElementById('signin-remind'),
+  storeSigninHint: document.getElementById('store-signin-hint'),
+  storeSignin: document.getElementById('store-signin'),
   feedback: document.getElementById('feedback'),
   lifeScreen: document.getElementById('life-screen'),
   welcomeTip: document.getElementById('welcome-tip'),
@@ -402,6 +410,7 @@ function claimGuest() {
       setGuestToken(null);
       el.signinModal.hidden = true;
       loadFeedback(); // 访客发过的意见已转到账号下
+      fetchAccount().catch(err => console.error(err)); // 访客买的节点已转到账号下
       if (!result.life) {
         checkArchive();
         return;
@@ -436,7 +445,8 @@ function resumeGuest() {
         state.lifeState = result.archive;
         showLifeScreen();
         renderState(state.lifeState);
-        // 从 itch.io 带来的选项：接着执行（第 2 次选择会弹出登录窗口，登录后自动继续）
+        fetchAccount().catch(err => console.error(err)); // 访客也可能买过节点
+        // 从 itch.io 带来的选项：接着执行（没有余额时会弹出收费框）
         if (state.handoffChoice) {
           const key = state.handoffChoice;
           state.handoffChoice = '';
@@ -455,17 +465,61 @@ function showSigninTip(msg) {
   el.signinTip.hidden = !msg;
 }
 
-function openSignin(key) {
-  track('sign_in_prompt');
+// mode 为 'purchase' 时是访客付款后的提示：可以选择不登录，不登录前先警告会找不到付费记录
+function openSignin(key, mode) {
+  track('sign_in_prompt', { reason: mode || 'default' });
   state.pendingKey = key || '';
+  state.signinMode = mode || '';
+  const purchase = state.signinMode === 'purchase';
+  el.signinTitle.textContent = purchase ? 'Thank you! Save your purchase' : 'Save your life';
+  el.signinDesc.textContent = purchase
+    ? 'Sign in with Google or Apple so you can find your nodes and your life on any browser or device.'
+    : 'Sign in to keep your life and purchases on any browser or device.';
+  el.signinSkip.hidden = !purchase;
+  el.signinWarning.hidden = true;
   showSigninTip('');
   el.signinModal.hidden = false;
   renderLastSignin();
   drawGoogleButton(el.signinModalBox);
 }
 
+// 付款后的提示里点「暂不登录」或关闭：先警告，用户确认后才继续
+function showSkipWarning() {
+  if (!el.signinWarning.hidden) return;
+  track('signin_skip_warning');
+  el.signinSkip.hidden = true;
+  el.signinWarning.hidden = false;
+}
+
 el.signinClose.addEventListener('click', () => {
+  if (state.signinMode === 'purchase') {
+    showSkipWarning();
+    return;
+  }
   el.signinModal.hidden = true;
+});
+
+el.signinSkip.addEventListener('click', showSkipWarning);
+
+// 确认不登录：关掉登录窗口，接着付款前点的选项
+el.signinContinue.addEventListener('click', () => {
+  track('skip_signin_after_purchase');
+  el.signinModal.hidden = true;
+  state.signinMode = '';
+  const key = state.pendingKey;
+  state.pendingKey = '';
+  if (key && state.account && state.account.credits > 0) requestNextNode(key);
+});
+
+el.signinRemind.addEventListener('click', () => {
+  if (!state.loading) openSignin('');
+});
+
+// 收费框里的「先登录」：关掉收费框去登录，登录后接着刚才的选项（没有余额时会再弹出收费框）
+el.storeSignin.addEventListener('click', () => {
+  track('store_signin_click');
+  el.paywall.hidden = true;
+  openSignin(state.pendingKey);
 });
 
 // 已试玩过的设备或网络：只能登录后开始
@@ -680,6 +734,7 @@ el.continueBtn.addEventListener('click', () => {
         track('trial_start');
         setGuestToken(result.guestToken);
         storage(REF_KEY, null);
+        fetchAccount().catch(err => console.error(err));
       }
 
       state.lifeState = result.life;
@@ -743,11 +798,6 @@ function requestNextNode(key) {
         finish(); // 已弹出登录窗口，登录后自动接着这个选择
         return;
       }
-      if (result.code === 'SIGN_IN_REQUIRED') {
-        finish();
-        openSignin(key);
-        return;
-      }
       if (result.code === 'PAYMENT_REQUIRED') {
         if (state.account) state.account.credits = 0;
         finish();
@@ -800,10 +850,6 @@ function showCenterToast(msg) {
 function choose(key) {
   if (state.loading) return;
   track('choice_made', { node_index: state.lifeState.nodeIndex, choice: key, seconds: secondsOnNode() });
-  if (!isSignedIn() && state.lifeState.nodeIndex >= GUEST_NODE_LIMIT) {
-    openSignin(key);
-    return;
-  }
   if (state.lifeState.nodeIndex < PAYWALL_NODE_INDEX || (state.account && state.account.credits > 0)) {
     requestNextNode(key);
     return;
@@ -873,6 +919,7 @@ function postStore(path, body) {
 
 function renderCreditLine() {
   const life = state.lifeState;
+  el.signinRemind.hidden = !(life && state.account && state.account.paid && !isSignedIn());
   if (!life || !state.account) {
     el.creditLine.hidden = true;
     return;
@@ -959,6 +1006,8 @@ function renderStore() {
     ? 'You have ' + credits + (credits === 1 ? ' node' : ' nodes') + ' left. Each new node uses 1.'
     : '';
 
+  el.storeSigninHint.hidden = isSignedIn();
+
   if (state.selected && unavailableReason(state.selected)) state.selected = '';
 
   el.planList.innerHTML = '';
@@ -983,8 +1032,14 @@ function openPaywall(key, fresh) {
   });
 }
 
-// 付款或恢复后：有余额且是选择时弹出的，就继续用户刚才点的选项
+// 付款或恢复后：有余额且是选择时弹出的，就继续用户刚才点的选项。
+// 访客先弹出登录提示（可以不登录），登录或确认不登录后再继续
 function unlockAndContinue() {
+  if (!isSignedIn() && !el.paywall.hidden && state.account && state.account.credits > 0) {
+    el.paywall.hidden = true;
+    openSignin(state.pendingKey, 'purchase');
+    return;
+  }
   if (el.paywall.hidden || !state.pendingKey || !(state.account && state.account.credits > 0)) {
     if (!el.paywall.hidden) showStoreTip(state.account && state.account.credits > 0 ? 'Thank you! Your nodes are ready.' : '');
     return;

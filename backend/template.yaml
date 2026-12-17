@@ -273,6 +273,7 @@ Resources:
         Variables:
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           ENTITLEMENT_TABLE_NAME: !Ref EntitlementTable
+          STATE_TABLE_NAME: !Ref LifeStateTable
           PAYPAL_CLIENT_ID: !Ref PaypalClientId
           PAYPAL_CLIENT_SECRET: !Ref PaypalClientSecret
           PAYPAL_API_BASE: !Ref PaypalApiBase
@@ -286,6 +287,9 @@ Resources:
             TableName: !Ref SessionTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EntitlementTable
+        # 访客付款后去掉人生档案的过期时间
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LifeStateTable
       Events:
         CreateOrder:
           Type: HttpApi

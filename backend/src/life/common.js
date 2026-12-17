@@ -10,7 +10,7 @@ const STATE_TABLE_NAME = process.env.STATE_TABLE_NAME;
 const ENTITLEMENT_TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
 // 访客 token 签名和试玩记录哈希用的密钥（部署参数 GuestSecret）；为空时不开放访客试玩
 const GUEST_SECRET = process.env.GUEST_SECRET;
-// 访客档案 30 天没有活动就由 DynamoDB TTL 自动删除；登录后转到 Google 账号下的档案不过期
+// 访客档案 30 天没有活动就由 DynamoDB TTL 自动删除；付过款的访客档案和登录后转到账号下的档案不过期
 const GUEST_TTL_SECONDS = 30 * 24 * 3600;
 const GUEST_PREFIX = 'guest:';
 
@@ -147,14 +147,15 @@ async function loadLife(userId) {
   return isValidLife(life) ? life : null;
 }
 
-// 条件写入：previousIndex 为 null 表示新建（允许覆盖旧格式存档）；否则只有节点号没被别的请求推进过才写入
-function lifePut(userId, life, previousIndex) {
+// 条件写入：previousIndex 为 null 表示新建（允许覆盖旧格式存档）；否则只有节点号没被别的请求推进过才写入。
+// keep 为 true 时访客档案也不设过期时间（付过款的访客）
+function lifePut(userId, life, previousIndex, keep) {
   const now = Date.now();
   const params = {
     TableName: STATE_TABLE_NAME,
     Item: { userId, nodeIndex: life.nodeIndex, life, updatedAt: now }
   };
-  if (isGuest(userId)) params.Item.expiresAt = Math.floor(now / 1000) + GUEST_TTL_SECONDS;
+  if (isGuest(userId) && !keep) params.Item.expiresAt = Math.floor(now / 1000) + GUEST_TTL_SECONDS;
   if (previousIndex === null) {
     params.ConditionExpression = 'attribute_not_exists(userId) OR attribute_not_exists(#life.#messages)';
     params.ExpressionAttributeNames = { '#life': 'life', '#messages': 'messages' };
@@ -166,8 +167,8 @@ function lifePut(userId, life, previousIndex) {
 }
 
 // spendNode 为 true 时，保存进度和扣 1 个节点在同一个事务里：余额不足或进度已被推进时都不写入
-function saveLife(userId, life, previousIndex, spendNode) {
-  const put = lifePut(userId, life, previousIndex);
+function saveLife(userId, life, previousIndex, spendNode, keep) {
+  const put = lifePut(userId, life, previousIndex, keep);
   if (!spendNode) return ddb.send(new PutCommand(put));
   return ddb.send(
     new TransactWriteCommand({
@@ -211,6 +212,7 @@ function publicLife(life) {
 module.exports = {
   ddb,
   STATE_TABLE_NAME,
+  ENTITLEMENT_TABLE_NAME,
   GUEST_PREFIX,
   failBody,
   readBody,

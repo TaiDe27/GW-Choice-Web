@@ -1,10 +1,10 @@
 // itch.js：itch.io 精简版。和网站共用后端和访客试玩规则（每个设备 / 网络只能试玩一次）；
-// 访客只能做第 1 次选择，第 2 次选择时把访客 token 和选项放在链接的 # 后面，带到网站登录后继续
+// 访客可以做前 3 次免费选择，之后要付费：把访客 token 和选项放在链接的 # 后面，带到网站付费后继续
 const API_BASE_URL = 'https://rlxhfrduag.execute-api.ap-southeast-2.amazonaws.com';
 const LIFE_STREAM_URL = 'https://t6cyhqnfma46p3qb5whwzvcnxa0xytoe.lambda-url.ap-southeast-2.on.aws';
 const SITE = 'https://gw.starseateam.com/';
 const SITE_PARAMS = '?utm_source=itch&utm_medium=game';
-const GUEST_NODE_LIMIT = 2;
+const PAYWALL_NODE_INDEX = 4; // 前 3 次选择免费，需与后端一致
 const GUEST_KEY = 'gwItchGuest';
 
 const $ = id => document.getElementById(id);
@@ -158,7 +158,7 @@ async function begin() {
 
 async function choose(choice) {
   if (state.busy || !state.life) return;
-  if (state.life.nodeIndex >= GUEST_NODE_LIMIT) return handoff(choice);
+  if (state.life.nodeIndex >= PAYWALL_NODE_INDEX) return handoff(choice);
   state.busy = true;
   setChoicesDisabled(true);
   showTip('life-tip', '');
@@ -166,7 +166,7 @@ async function choose(choice) {
   try {
     const live = liveText();
     const result = await streamApi('/next', { nodeIndex: state.life.nodeIndex, choiceKey: choice }, live.onDelta).finally(live.stop);
-    if (result.code === 'SIGN_IN_REQUIRED') return handoff(choice);
+    if (result.code === 'PAYMENT_REQUIRED' || result.code === 'SIGN_IN_REQUIRED') return handoff(choice);
     if (result.code === 'STALE' && result.life) {
       state.life = result.life;
       render(state.life.text);

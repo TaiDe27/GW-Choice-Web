@@ -6,6 +6,8 @@
 //   'order#<订单号>'    创建过的一次性订单，记下买的是哪个商品；扣款后写库失败时靠它补发
 //   'grant#<订单号>'    已到账的一次性订单，保证每笔订单只加一次节点
 //   'sub#<订阅号>'      创建过的订阅；grantedCycles 是已加过节点的扣款期数，同步时按 PayPal 的已扣款期数补齐
+// 访客（userId 为 "guest:<id>"）也能购买一次性商品；登录后这些记录由 life 函数转到账号下，
+// 转过去的记录带 payerId（原来的访客 id，也就是 PayPal 订单上的 custom_id）
 const crypto = require('crypto');
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const {
@@ -21,6 +23,8 @@ const paypal = require('./paypalClient');
 const { PLANS, ONE_TIME, CURRENCY, planByPaypalId } = require('./catalog');
 
 const TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
+const STATE_TABLE_NAME = process.env.STATE_TABLE_NAME;
+const GUEST_PREFIX = 'guest:';
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const GUEST_SECRET = process.env.GUEST_SECRET;
 const RECOVERY_ORDER_LIMIT = 10;
@@ -85,10 +89,10 @@ function isProductAmount(amount, product) {
   return !!amount && amount.currency_code === CURRENCY && amount.value === product.price;
 }
 
-// 订单必须由这个用户创建、金额与记下的商品一致
-function isUsersOrder(order, userId, product) {
+// 订单必须由这个用户创建（访客时创建、登录后转过来的订单按原来的访客 id 核对）、金额与记下的商品一致
+function isUsersOrder(order, record, product) {
   const units = order.purchase_units || [];
-  return units.length === 1 && units[0].custom_id === userId && isProductAmount(units[0].amount, product);
+  return units.length === 1 && units[0].custom_id === (record.payerId || record.userId) && isProductAmount(units[0].amount, product);
 }
 
 function completedPayment(order, product) {
@@ -97,8 +101,26 @@ function completedPayment(order, product) {
   return captures.find(c => c.status === 'COMPLETED' && isProductAmount(c.amount, product));
 }
 
+// 付过款的访客：人生档案去掉过期时间，不再 30 天后自动删除。失败不影响到账（下次生成付费节点时也会去掉）
+async function keepGuestLife(userId) {
+  if (!userId.startsWith(GUEST_PREFIX)) return;
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: STATE_TABLE_NAME,
+        Key: { userId },
+        UpdateExpression: 'REMOVE expiresAt',
+        ConditionExpression: 'attribute_exists(userId)'
+      })
+    );
+  } catch (err) {
+    if (err.name !== 'ConditionalCheckFailedException') console.error(err);
+  }
+}
+
 // 可重复执行：grant 记录已存在时什么都不做
 async function grantOrder(userId, orderId, productKey) {
+  await keepGuestLife(userId);
   const product = ONE_TIME[productKey];
   try {
     await ddb.send(
@@ -147,7 +169,7 @@ async function captureOrder(userId, orderId) {
   const product = record && ONE_TIME[record.product];
   let order = product && (await paypal.getOrder(orderId));
   // 扣款前先核对，避免低价订单换取高价商品（也避免扣了钱却不到账）
-  if (!order || !isUsersOrder(order, userId, product)) throw new HttpError(400, 'Order does not match this purchase');
+  if (!order || !isUsersOrder(order, record, product)) throw new HttpError(400, 'Order does not match this purchase');
 
   if (order.status !== 'COMPLETED') {
     try {
@@ -178,7 +200,7 @@ async function recoverOrders(userId) {
       order = null; // 过期未支付的订单
     }
     const product = ONE_TIME[record.product];
-    if (order && order.status === 'COMPLETED' && isUsersOrder(order, userId, product) && completedPayment(order, product)) {
+    if (order && order.status === 'COMPLETED' && isUsersOrder(order, record, product) && completedPayment(order, product)) {
       await grantOrder(userId, record.orderId, record.product);
     } else if (!order) {
       await ddb.send(new UpdateCommand({ TableName: TABLE_NAME, Key: { userId, productId: record.productId }, UpdateExpression: 'SET settled = :true', ExpressionAttributeValues: { ':true': true } }));
@@ -257,6 +279,8 @@ async function syncSubscriptions(userId) {
 }
 
 async function createSubscription(userId, planKey) {
+  // 自动续费会一直扣款，访客丢了浏览器就找不到也取消不了，所以必须先登录
+  if (userId.startsWith(GUEST_PREFIX)) throw new HttpError(403, 'Please sign in with Google or Apple to subscribe.');
   const plan = PLANS[planKey];
   if (!plan || !plan.planId) throw new HttpError(400, 'Unknown plan');
   // 已有别的套餐时允许订阅，新套餐生效后自动取消旧的；同一个套餐不重复订阅
@@ -322,10 +346,25 @@ async function verifySession(token) {
   return res.Item && res.Item.expiresAt * 1000 > Date.now() ? res.Item.userId : null;
 }
 
-// Authorization: "Bearer <Google ID token>" 或 "Session <会话 token>"（Apple 登录）；访客不能购买
+// 访客 token：<guestId>.<签名>（由 life 函数签发，见 backend/src/life/common.js）
+function verifyGuest(token) {
+  const parts = (token || '').split('.');
+  const [guestId, sig] = parts;
+  if (!GUEST_SECRET || parts.length !== 2 || !guestId || !sig) return null;
+  const expected = Buffer.from(crypto.createHmac('sha256', GUEST_SECRET).update('guest:' + guestId).digest('base64url'));
+  const given = Buffer.from(sig);
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected) ? guestId : null;
+}
+
+// Authorization: "Bearer <Google ID token>"、"Session <会话 token>"（Google / Apple 登录）或 "Guest <访客 token>"
 async function verifyUser(apiEvent) {
   const headers = apiEvent.headers || {};
   const auth = (headers.authorization || headers.Authorization || '').trim();
+  if (/^Guest\s+/i.test(auth)) {
+    const guestId = verifyGuest(auth.replace(/^Guest\s+/i, ''));
+    if (guestId) return GUEST_PREFIX + guestId;
+    throw new HttpError(401, 'Your guest session is no longer valid. Please refresh the page.');
+  }
   if (/^Session\s+/i.test(auth)) {
     const userId = await verifySession(auth.replace(/^Session\s+/i, ''));
     if (userId) return userId;

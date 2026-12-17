@@ -1,14 +1,15 @@
 // backend/src/life/guest.js
-// 访客试玩：不登录就能开局，第 2 次选择时要求 Google 登录，登录后把访客的人生转到账号下。
+// 访客试玩：不登录就能开局和付款；登录后把访客的人生和付费记录转到账号下。
 // 每个浏览器指纹、每个 IP 终身只能试玩一次；只保存它们的 HMAC 哈希，无法还原出原始值。
 // 拿不到指纹（例如隐私拦截插件拦下了 fingerprint.js）时只按 IP 限制
 const crypto = require('crypto');
-const { DeleteCommand, GetCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
+const { DeleteCommand, GetCommand, QueryCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
 const { firstLife } = require('./preset');
 const { countFriend, validCode } = require('./referral');
 const {
   ddb,
   STATE_TABLE_NAME,
+  ENTITLEMENT_TABLE_NAME,
   GUEST_PREFIX,
   failBody,
   readBody,
@@ -91,7 +92,8 @@ async function startGuest(apiEvent, onDelta) {
   return { ok: true, life: publicLife(life), guestToken: signGuest(guestId) };
 }
 
-// 登录后合并：账号下没有人生时，把访客的人生转过来；已有人生时保留账号原来的。访客档案都会删除
+// 登录后合并：账号下没有人生时，把访客的人生转过来；已有人生时保留账号原来的。访客档案都会删除。
+// 访客的付费记录（节点余额、Lifetime、订单）不论保留哪段人生都转到账号下
 async function claimGuest(userId, apiEvent) {
   if (isGuest(userId)) return failBody('AUTH_REQUIRED', 'Please sign in with Google.');
   const guestId = verifyGuest(readBody(apiEvent).guestToken);
@@ -108,9 +110,65 @@ async function claimGuest(userId, apiEvent) {
   } else if (guestLife) {
     await ddb.send(new DeleteCommand(removeGuest.Delete));
   }
-  if (guestUserId) await moveFeedback(guestUserId, userId);
+  if (guestUserId) {
+    await moveEntitlements(guestUserId, userId);
+    await moveFeedback(guestUserId, userId);
+  }
   const life = own || guestLife;
   return { ok: true, kept: own ? 'account' : guestLife ? 'guest' : 'none', life: life ? publicLife(life) : null };
+}
+
+// 访客的付费记录转到账号下：订单 / 到账记录原样搬过去，记下原来的付款人 payerId（PayPal 订单上的 custom_id 是访客 id，
+// 补发时按它核对）；节点余额加到账号上，买过 Lifetime 的账号也标为 Lifetime。可重复执行：转完的记录已从访客名下删除
+async function moveEntitlements(guestUserId, userId) {
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName: ENTITLEMENT_TABLE_NAME,
+      KeyConditionExpression: 'userId = :u',
+      ExpressionAttributeValues: { ':u': guestUserId },
+      ConsistentRead: true
+    })
+  );
+  const items = res.Items || [];
+  for (const item of items) {
+    if (item.productId === 'account') continue;
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          { Put: { TableName: ENTITLEMENT_TABLE_NAME, Item: Object.assign({}, item, { userId, payerId: item.payerId || guestUserId }), ConditionExpression: 'attribute_not_exists(productId)' } },
+          { Delete: { TableName: ENTITLEMENT_TABLE_NAME, Key: { userId: guestUserId, productId: item.productId } } }
+        ]
+      })
+    );
+  }
+  const account = items.find(item => item.productId === 'account');
+  if (!account) return;
+  const credits = account.credits || 0;
+  const values = { ':zero': 0, ':n': credits, ':now': Date.now() };
+  if (account.lifetime) values[':true'] = true;
+  await ddb.send(
+    new TransactWriteCommand({
+      TransactItems: [
+        {
+          Update: {
+            TableName: ENTITLEMENT_TABLE_NAME,
+            Key: { userId, productId: 'account' },
+            UpdateExpression: 'SET credits = if_not_exists(credits, :zero) + :n, updatedAt = :now' + (account.lifetime ? ', lifetime = :true' : ''),
+            ExpressionAttributeValues: values
+          }
+        },
+        // 余额在读取后又变了（例如访客同时在别的标签页用掉了节点）时整体不写入，下次登录再合并
+        {
+          Delete: {
+            TableName: ENTITLEMENT_TABLE_NAME,
+            Key: { userId: guestUserId, productId: 'account' },
+            ConditionExpression: 'attribute_not_exists(credits) OR credits = :n',
+            ExpressionAttributeValues: { ':n': credits }
+          }
+        }
+      ]
+    })
+  );
 }
 
 // 访客发过的意见（对应的 GitHub Issue 和当天条数）转到账号下；账号已有意见记录时保留账号的。失败不影响登录

@@ -870,6 +870,43 @@ body {
   text-decoration: underline;
 }
 
+#signin-remind {
+  margin-top: 0;
+}
+
+.link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: #007aff;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.store-signin-hint {
+  padding: 8px 10px;
+  background: #fff8e6;
+  border-radius: 8px;
+  color: #8a6d1f;
+}
+
+.signin-warning {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #fdecea;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #a93226;
+}
+
+.signin-warning p {
+  margin: 0 0 8px;
+}
+
 .feedback {
   margin-top: 24px;
   padding-top: 18px;
