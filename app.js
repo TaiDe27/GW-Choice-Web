@@ -1325,7 +1325,7 @@ function showShareTip(msg) {
   el.shareTip.hidden = !msg;
 }
 
-// 分享当前节点：带二维码（邀请链接）的图片 + 文字链接。节点页的 Share 和邀请区的 Easy Share to Friend 共用
+// 分享当前节点：带二维码（邀请链接）的图片 + 文字链接。节点页的 Share 和邀请区的 Click here to easily invite your friend 共用
 async function shareCurrentNode(button, from) {
   if (!state.lifeState || button.disabled) return;
   button.disabled = true;
