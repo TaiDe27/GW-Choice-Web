@@ -883,13 +883,13 @@ function choose(key) {
 el.choiceA.addEventListener('click', () => choose('A'));
 el.choiceB.addEventListener('click', () => choose('B'));
 
-// ---- 收费框：4 个一次性商品（1 Week / 1 Month / 1 Year / Lifetime）；买到的节点永久有效 ----
+// ---- 收费框：3 个一次性商品（1 Week / 1 Month / 1 Year；Lifetime 已停售）；买到的节点永久有效 ----
+// Save 是和 1 Week 比每个节点便宜多少
 // 价格和节点数只用于展示，以服务器为准（backend/src/paypal/catalog.js）
 const PRODUCTS = {
-  week: { name: '1 Week', price: '$9.99', detail: '10 nodes · one-time payment' },
-  month: { name: '1 Month', price: '$19.99', detail: '23 nodes · one-time payment', save: 'Save 10%' },
-  year: { name: '1 Year', price: '$99.99', detail: '126 nodes · one-time payment', save: 'Save 20%' },
-  lifetime: { name: 'Lifetime', price: '$199.00', detail: '350 nodes · one-time payment', save: 'Save 43%' }
+  week: { name: '1 Week', price: '$4.66', detail: '16 nodes · one-time payment' },
+  month: { name: '1 Month', price: '$14.90', detail: '80 nodes · one-time payment', save: 'Save 36%' },
+  year: { name: '1 Year', price: '$44.60', detail: '300 nodes · one-time payment', save: 'Save 48%' }
 };
 
 function showStoreTip(msg) {
@@ -1057,7 +1057,7 @@ function renderReferral(r) {
     r.rewards >= r.maxRewards
       ? 'You have claimed all ' + r.maxRewards + ' rewards (' + r.maxRewards * r.nodesPerReward + ' nodes). Thank you!'
       : r.claimable > 0
-        ? '4 of 4 friends joined. Tap Claim free week on the 1 Week row to get 10 nodes.'
+        ? '4 of 4 friends joined. Tap Claim free week on the 1 Week row to get ' + r.nodesPerReward + ' nodes.'
         : r.progress + ' of ' + r.friendsPerReward + ' friends joined · ' + r.rewards + ' of ' + r.maxRewards + ' rewards claimed';
   if (!el.paywall.hidden) renderStore(); // 更新 1 Week 一行的邀请按钮
 }
@@ -1076,7 +1076,7 @@ function claimReferral(button) {
         renderCreditLine();
         renderStore();
       }
-      showStoreTip(result.claimed ? 'Your free week is here: 10 nodes added. Thank you for inviting your friends!' : '');
+      showStoreTip(result.claimed ? 'Your free week is here: ' + result.claimed + ' nodes added. Thank you for inviting your friends!' : '');
       fetchAccount().catch(err => console.error(err)); // 以服务器余额为准
     })
     .catch(err => {

@@ -152,7 +152,7 @@ async function grantOrder(userId, orderId, productKey) {
 
 async function createOrder(userId, productKey) {
   const product = ONE_TIME[productKey];
-  if (!product) throw new HttpError(400, 'Unknown product');
+  if (!product || product.retired) throw new HttpError(400, 'This product is no longer available.');
   const status = await accountStatus(userId);
   if (product.once && status.lifetime) throw new HttpError(409, 'You already own Lifetime.');
   if (product.subscriberOnly && !status.lifetime && !(status.subscription && status.subscription.status === 'ACTIVE')) {

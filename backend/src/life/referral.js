@@ -1,5 +1,5 @@
 // backend/src/life/referral.js
-// 邀请好友：每凑满 4 个有效好友，邀请人可以领取一次 10 个节点（在收费框里手动点领取），每个账号最多 5 次。
+// 邀请好友：每凑满 4 个有效好友，邀请人可以领取一次 16 个节点（和 1 Week 一样）（在收费框里手动点领取），每个账号最多 5 次。
 // 有效好友：通过邀请链接开始访客试玩（已通过指纹 + IP 终身一次的检查，即新设备、新网络），
 // 并用一个还没有人生的 Google 账号登录；每个账号只能被算一次。
 // ReferralTable（key）：
@@ -13,7 +13,7 @@ const { ddb, isGuest, failBody } = require('./common');
 const REFERRAL_TABLE_NAME = process.env.REFERRAL_TABLE_NAME;
 const ENTITLEMENT_TABLE_NAME = process.env.ENTITLEMENT_TABLE_NAME;
 const FRIENDS_PER_REWARD = 4;
-const NODES_PER_REWARD = 10;
+const NODES_PER_REWARD = 16;
 const MAX_REWARDS = 5;
 const CODE = /^[a-z0-9]{8}$/;
 const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -118,12 +118,12 @@ async function countFriend(friendUserId, code) {
   }
 }
 
-// 领取一次奖励：已领取次数 +1 和加 10 个节点在同一个事务里，重复点击不会多领
+// 领取一次奖励：已领取次数 +1 和加节点在同一个事务里，重复点击不会多领
 async function claimReward(userId) {
   if (isGuest(userId)) return failBody('AUTH_REQUIRED', 'Please sign in with Google.');
   const record = await getKey('user#' + userId);
   if (!record || claimableOf(record) < 1) {
-    return Object.assign(record ? progress(record) : {}, failBody('NOTHING_TO_CLAIM', 'Invite 4 friends to claim 10 nodes.'));
+    return Object.assign(record ? progress(record) : {}, failBody('NOTHING_TO_CLAIM', 'Invite 4 friends to claim ' + NODES_PER_REWARD + ' nodes.'));
   }
   const rewards = record.rewards || 0;
   try {

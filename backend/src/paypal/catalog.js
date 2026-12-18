@@ -6,18 +6,19 @@
 const planIdOf = value => (value && value !== 'none' ? value : undefined);
 
 const PLANS = {
-  weekly: { name: 'Weekly', price: '9.99', nodes: 10, interval: { unit: 'WEEK', count: 1 }, planId: planIdOf(process.env.PAYPAL_PLAN_WEEKLY) },
-  monthly: { name: 'Monthly', price: '19.99', nodes: 23, interval: { unit: 'DAY', count: 30 }, planId: planIdOf(process.env.PAYPAL_PLAN_MONTHLY) },
-  yearly: { name: 'Yearly', price: '99.99', nodes: 126, interval: { unit: 'DAY', count: 365 }, planId: planIdOf(process.env.PAYPAL_PLAN_YEARLY) }
+  weekly: { name: 'Weekly', price: '4.66', nodes: 16, interval: { unit: 'WEEK', count: 1 }, planId: planIdOf(process.env.PAYPAL_PLAN_WEEKLY) },
+  monthly: { name: 'Monthly', price: '14.90', nodes: 80, interval: { unit: 'DAY', count: 30 }, planId: planIdOf(process.env.PAYPAL_PLAN_MONTHLY) },
+  yearly: { name: 'Yearly', price: '44.60', nodes: 300, interval: { unit: 'DAY', count: 365 }, planId: planIdOf(process.env.PAYPAL_PLAN_YEARLY) }
 };
 
-// once：每个账号只能买一次；subscriberOnly：只有订阅生效中或买过 Lifetime 的用户能买（目前没有这类商品）
-// 目前在售的都是一次性商品（PayPal 账户暂未开通订阅）；1 Week / 1 Month / 1 Year 可以重复购买
+// once：每个账号只能买一次；subscriberOnly：只有订阅生效中或买过 Lifetime 的用户能买（目前没有这类商品）；
+// retired：已停售，不能再下单，保留只为补发停售前的订单
+// 目前在售的都是一次性商品（PayPal 账户暂未开通订阅）；1 Week / 1 Month / 1 Year 可以重复购买；Lifetime 已停售
 const ONE_TIME = {
-  week: { name: '1 Week', price: '9.99', nodes: 10 },
-  month: { name: '1 Month', price: '19.99', nodes: 23 },
-  year: { name: '1 Year', price: '99.99', nodes: 126 },
-  lifetime: { name: 'Lifetime', price: '199.00', nodes: 350, once: true }
+  week: { name: '1 Week', price: '4.66', nodes: 16 },
+  month: { name: '1 Month', price: '14.90', nodes: 80 },
+  year: { name: '1 Year', price: '44.60', nodes: 300 },
+  lifetime: { name: 'Lifetime', price: '199.00', nodes: 350, once: true, retired: true }
 };
 
 const CURRENCY = 'USD';
